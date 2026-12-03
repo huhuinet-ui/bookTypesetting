@@ -1186,7 +1186,7 @@ function renderArticle(a, key){
 function renderFront(title, text, cls, key=null){
   const paras = renderItems(classify((text||"").split("\n"),false));
   key=key||(cls==='afterword'?'afterword':null);
-  return `<div class="front-page ${cls}"${key?` data-toc-key="${escAttr(key)}"`:''}><div class="front-title">${esc(title)}</div>${paras}</div>`;
+  return `<div class="front-page ${cls}"${key?` data-toc-key="${escAttr(key)}" data-header-title="${escAttr(title)}"`:''}><div class="front-title">${esc(title)}</div>${paras}</div>`;
 }
 function renderTocEntry(text, key, size, bold, indentPt){
   const num = key ? (P.pad ? "0".repeat(P.pad) : "0") : "";
@@ -1658,6 +1658,12 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
     const chName = art.getAttribute("data-chapter") || BOOK_NAME;
     const hdrName = isRight ? (chName || BOOK_NAME) : BOOK_NAME;
     addHeader(sheet, isRight, hdrName, num);
+  }else{
+    const front=pg.querySelector('.front-page[data-header-title]');
+    if(front){
+      const num=(bodyStart>=0 && i>=bodyStart)?i-bodyStart+1:0;
+      addHeader(sheet,isRight,isRight?front.getAttribute('data-header-title'):BOOK_NAME,num);
+    }
   }
 }
 function addDeco(sheet, isRight){

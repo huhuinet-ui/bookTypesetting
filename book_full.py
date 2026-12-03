@@ -242,7 +242,7 @@ def build_document(data, page_map, pad):
         articles = item.get('articles', [])
         if not articles:
             add_front_matter(doc, item['title'], item['text'], anchor=token,
-                             show_header=item['key']=='__book_afterword__' or item['title'].startswith('致谢'), pad=pad)
+                             show_header=True, pad=pad)
             continue
         section = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
         remove_page_number_start(section._sectPr)
