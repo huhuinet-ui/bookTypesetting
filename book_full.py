@@ -99,7 +99,7 @@ def build_toc(doc, chapters, page_map, pad=None, preface_title=None, afterword=N
             entries.append((a["title"], page_map.get(a["title"], ""),
                             toc.ENTRY_SIZE, False, ARTICLE_INDENT_PT))
     for afterword in (endmatter_order if endmatter_order is not None else ([afterword] if afterword else []) + (appendices or [])):
-        is_afterword=afterword[1]=='__book_afterword__'
+        is_afterword=afterword[1]=='__book_afterword__' or afterword[0].startswith('致谢')
         entries.append((afterword[0], page_map.get(afterword[1], ''), toc.ENTRY_SIZE if is_afterword else CHAPTER_TOC_SIZE, True if is_afterword else CHAPTER_TOC_BOLD, 0))
         for article in (endmatter_articles or {}).get(afterword[1], []):
             entries.append((article['title'],page_map.get(article['toc_key'],''),toc.ENTRY_SIZE,False,ARTICLE_INDENT_PT))
@@ -242,7 +242,7 @@ def build_document(data, page_map, pad):
         articles = item.get('articles', [])
         if not articles:
             add_front_matter(doc, item['title'], item['text'], anchor=token,
-                             show_header=item['key']=='__book_afterword__', pad=pad)
+                             show_header=item['key']=='__book_afterword__' or item['title'].startswith('致谢'), pad=pad)
             continue
         section = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
         remove_page_number_start(section._sectPr)

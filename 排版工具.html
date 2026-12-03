@@ -188,7 +188,7 @@ body { display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
   <p>选择 .docx 文件，提取文字与图片，转换后自动载入排版工具。</p>
   <p><input id="wordSource" type="file" accept=".docx"></p>
   <label><input id="bracketSubtitle" type="checkbox"> 将整段【文字】识别为小标题（去掉括号）</label>
-  <p style="font-size:12px;line-height:1.8;color:#718278">沿用 word2md.py 的转换规则，标题猜测结果请查看转换报告。表格、页眉页脚和复杂版式不保证保留；旧版 .doc 请先另存为 .docx。</p>
+  <p style="font-size:12px;line-height:1.8;color:#718278">沿用 word2md.py 的转换规则，标题猜测结果请查看转换报告。普通表格保留为可编辑表格；页眉页脚及复杂版式不保证保留；旧版 .doc 请先另存为 .docx。</p>
   <p id="wordImportStatus" role="status" aria-live="polite"></p>
   <pre id="wordImportReport" style="white-space:pre-wrap;max-height:180px;overflow:auto;font-size:12px"></pre>
   <div style="display:flex;gap:12px;flex-wrap:wrap"><button id="convertWord" type="button">转换并载入</button><a id="downloadMarkdown" hidden>下载 Markdown 与图片 ZIP</a><button id="closeWordImport" type="button">关闭</button></div>
@@ -218,6 +218,8 @@ const GROUPS = [
    {k:"titlePageText",l:"扉页正文（留空自动读取，支持分段）",t:"textarea",d:""},
    {k:"titlePageAuthor",l:"扉页作者（可留空）",t:"text",d:""},
    {k:"titlePageSize",l:"扉页书名字号",t:"num",d:24,u:"pt",s:1,min:10,max:72},
+   {k:"titlePageTopLines",l:"扉页书名上方空行（从版心顶部起）",t:"num",d:4,u:"行",s:0.5,min:0,max:30},
+   {k:"titlePageAlign",l:"扉页文字对齐（书名／作者／正文）",t:"select",d:"居中",opts:["左对齐","居中","右对齐"]},
    {k:"titlePageBgFollowTheme",l:"扉页底色跟随主底色",t:"bool",d:true},
    {k:"titlePageColorFollowTheme",l:"扉页文字颜色跟随主题色",t:"bool",d:true},
    {k:"titlePageColor",l:"扉页自定义文字颜色（关闭跟随后生效）",t:"color",d:"#DEB887"},
@@ -264,6 +266,8 @@ const GROUPS = [
    {k:"authorSize",l:"作者字号",t:"num",d:13,u:"pt",s:0.5,min:6,max:40},
  ]},
  { title:"正文", items:[
+   {k:"listAfter",l:"列表·每项后间距",t:"num",d:4,u:"pt",s:0.5,min:0,max:40},
+   {k:"listIndent",l:"列表·悬挂缩进",t:"num",d:2,u:"字",s:0.5,min:1,max:6},
    {k:"bodyEachLine",l:"旧 MD：每行作为独立段落（明确的段内换行除外）",t:"bool",d:false},
    {k:"bodySize",l:"正文字号（文章／前言／后记共用）",t:"num",d:10.5,u:"pt",s:0.5,min:5,max:20},
    {k:"bodyIndent",l:"首行缩进",t:"num",d:2,u:"字",s:0.1,min:0,max:10},
@@ -284,6 +288,7 @@ const GROUPS = [
    {k:"volumeTitleSize",l:"卷页·卷名称字号",t:"num",d:22,u:"pt",s:0.5,min:5,max:96},
    {k:"chapterSize",l:"版式1·章节名字号",t:"num",d:18,u:"pt",s:0.5,min:6,max:40},
    {k:"chapterTopLines",l:"章节名上方空行",t:"num",d:8,u:"行",s:1,min:0,max:30},
+   {k:"chapter1RuleOn",l:"版式一·显示章节下划线",t:"bool",d:true},
    {k:"chapterRuleW",l:"下划线宽",t:"num",d:4.36,u:"cm",s:0.1,min:0,max:20},
    {k:"chapterRulePt",l:"下划线粗细",t:"num",d:1,u:"pt",s:0.1,min:0,max:5},
    {k:"introSize",l:"版式1·引言字号",t:"num",d:12,u:"pt",s:0.5,min:6,max:30},
@@ -602,6 +607,34 @@ function isSignatureDate(value){
   }
   return /^(?:(?:写|记|作)?于\s*)?(?:(?:\d{2,4}|[〇零一二三四五六七八九]{4})\s*年\s*(?:\d{1,2}|[一二三四五六七八九十]{1,3})\s*月(?:\s*(?:\d{1,2}|[一二三四五六七八九十廿]{1,3})\s*[日号])?|\d{4}\s*[-/.]\s*\d{1,2}(?:\s*[-/.]\s*\d{1,2})?)(?:\s*[，,]?\s*(?:写于|记于|作于|于)\s*[^。！？；\n]+)?\s*[。.]?$/.test(text);
 }
+function tableCells(line){
+  const decode=value=>value.replace(/&(?:amp|lt|gt|quot|#39|#124);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'",'&#124;':'|'})[entity]);
+  return line.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(cell=>decode(cell.trim().replace(/<br\s*\/?>/gi,'\n').replace(/\\\|/g,'|')));
+}
+function readMarkdownTable(lines,start){
+  if(start+1>=lines.length || !lines[start].includes('|'))return null;
+  const header=tableCells(lines[start]),divider=tableCells(lines[start+1]);
+  if(header.length!==divider.length || !divider.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+  const rows=[header];let next=start+2;
+  while(next<lines.length && lines[next].trim() && lines[next].includes('|')){
+    const row=tableCells(lines[next]);if(row.length>header.length)break;
+    while(row.length<header.length)row.push('');rows.push(row);next++;
+  }
+  return {value:{rows,align:divider.map(cell=>cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':'left')},next};
+}
+function renderMarkdownTable(data){
+  const weights=data.rows[0].map((_,i)=>Math.max(4,Math.min(24,Math.sqrt(Math.max(1,...data.rows.map(row=>Array.from(row[i]).length)))*3)));
+  const total=weights.reduce((a,b)=>a+b,0);
+  const row=(cells,header)=>'<tr>'+cells.map((text,i)=>`<${header?'th':'td'} style="text-align:${data.align[i]}">${renderInline(text)}</${header?'th':'td'}>`).join('')+'</tr>';
+  return `<table class="manuscript-table"><colgroup>${weights.map(w=>`<col style="width:${w/total*100}%">`).join('')}</colgroup><thead>${row(data.rows[0],true)}</thead><tbody>${data.rows.slice(1).map(cells=>row(cells,false)).join('')}</tbody></table>`;
+}
+function manuscriptListItem(line){
+  const text=line.trim();
+  const number=/^(\d{1,4})([.．、)])\s*(\S.*)$/.exec(text);
+  if(number && !('.．'.includes(number[2]) && /^\d/.test(text.slice(number[1].length+1))))return ['list',{type:'number',number:Number(number[1]),text:number[3],level:0}];
+  const bullet=/^(?:[-+*]\s+|[·•●▪‣]\s*)(\S.*)$/.exec(text);
+  return bullet?['li',bullet[1]]:null;
+}
 function classify(lines, poem){
   if(poem) return classifyPoem(lines);
   const ls = normalizeBodyBold(lines.map(cleanLine));
@@ -616,6 +649,9 @@ function classify(lines, poem){
   };
   while(k < m){
     const s = ls[k];
+    const table=readMarkdownTable(ls,k);
+    if(table){items.push(['table',table.value]);k=table.next;continue;}
+    const listed=manuscriptListItem(s);if(listed){items.push(listed);k++;continue;}
     if(!s){ k++; continue; }
     const isDate=isSignatureDate;
     let following=k+1;
@@ -699,12 +735,12 @@ function parseBook(srcText){
     let s = raw[i].trim();
     s=s.replace(/^#{2,4}\s+((?:后记|跋)(?:[\s:：、—–-].*)?)$/,'# $1');
     if(!s){ i++; continue; }
-    const appendix=/^(#{1,4})\s+(附录.*)$/.exec(s);
+    const appendix=/^(#{1,4})\s+((?:附录|致谢).*)$/.exec(s);
     if(appendix){
       const body=[],level=appendix[1].length;i++;
       while(i<n){
         const line=raw[i].trim(),heading=/^(#{1,6})(?:\s|$)/.exec(line);
-        if(heading && (heading[1].length<=level || /^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)/.test(line) || /^#{1,4}\s+附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$)/.test(line)))break;
+        if(heading && (heading[1].length<=level || /^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)/.test(line) || /^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))/.test(line)))break;
         body.push(line);i++;
       }
       endmatter_order.push({kind:'appendix',index:appendices.length});
@@ -826,10 +862,12 @@ async function loadImage(file){
 }
 function collectImgPaths(data){
   const out = new Set();
+  if(P.titlePageOn)for(const item of classify((P.titlePageText||(P.titlePageFromSource?data.titlePageText:'')||'').split('\n'),false))if(item[0]==='img')out.add(item[1].path);
   for(const text of [data.preface,data.afterword,...(data.appendices||[]).map(item=>item.text)]){
     for(const item of classify((text||'').split('\n'),false))if(item[0]==='img')out.add(item[1].path);
   }
   for(const ch of data.chapters) for(const a of ch.articles) for(const it of a.items) if(it[0]==="img") out.add(it[1].path);
+  if(String(P.chapterStyle).startsWith('版式一'))for(const ch of data.chapters)for(const item of classify((ch.intro||'').split('\n'),false))if(item[0]==='img')out.add(item[1].path);
   return out;
 }
 async function ensureImages(){
@@ -907,9 +945,11 @@ function buildCSS(){
 .toc-illustrated-heading { position:absolute; top:${toc3.titleTop}mm; right:${printInset()+Math.max(10,Number(P.mRight))}mm; writing-mode:vertical-rl; text-orientation:upright; font-family:${fontStack(P.fTitle)}; font-size:${P.tocTitleSize}pt; letter-spacing:6pt; line-height:1.3; color:#59604f; }
 .toc-illustrated-art { position:absolute; left:${toc3.artLeft}mm; top:${toc3.artTop}mm; width:${toc3.artWidth}mm; height:${toc3.artHeight}mm; pointer-events:none; }
 .title-page .mark { color:inherit; }
-.title-page { color:${titlePageTextColor()}; padding-top:${Math.max(0,P.pageH*.32-P.mTop)}mm; text-align:center; font-family:${fontStack(P.fTitle)}; }
+.title-page { color:${titlePageTextColor()}; padding-top:${Math.max(0,P.titlePageTopLines)*P.bodyLine}pt; text-align:center; font-family:${fontStack(P.fTitle)}; }
 .title-page-name { font-size:${P.titlePageSize}pt; line-height:1.5; margin:0 0 24pt; overflow-wrap:anywhere; }
 .title-page-text { font-family:${fontStack(P.fBody)}; font-size:${P.bodySize}pt; text-align:justify; margin-top:24pt; }
+.title-page,.title-page-text,.title-page .para { text-align:${({'左对齐':'left','居中':'center','右对齐':'right'})[P.titlePageAlign]||'center'}; }
+.title-page .para { text-align-last:${({'左对齐':'left','居中':'center','右对齐':'right'})[P.titlePageAlign]||'center'} !important;text-indent:0; }
 .title-page-author { font-family:${fontStack(P.fAuthor)}; font-size:${P.authorSize}pt; line-height:1.5; }
 .break-page { break-before: page; }
 .break-right { break-before: right; }
@@ -933,6 +973,16 @@ function buildCSS(){
 .pagedjs_right_page .article-rule, .pagedjs_first_page .article-rule { margin-left:auto; margin-right:0; }
 .pagedjs_left_page .article-rule { margin-left:0; margin-right:auto; }
 .article-author { font-family:${fontStack(P.fAuthor)}; font-size:${P.authorSize}pt; color:${hexColor(P.bookColor)}; }
+.manuscript-table { width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 6pt;font-family:${fontStack(P.fBody)};font-size:${P.bodySize}pt;line-height:1.4;text-indent:0;break-inside:auto;color:#000; }
+.manuscript-table th,.manuscript-table td { border:.5pt solid #888;padding:3pt;vertical-align:top;overflow-wrap:anywhere;font-weight:normal; }
+.manuscript-table th { background:#f2f2f2;font-weight:bold; }
+.manuscript-table thead { display:table-header-group; }
+.manuscript-table tr { break-inside:avoid; }
+.body-list { margin:0 0 6pt;padding-left:${P.listIndent}em; }
+.body-list li { margin:0 0 ${P.listAfter}pt;text-indent:0;text-align:left;break-inside:avoid;page-break-inside:avoid;orphans:2;widows:2; }
+.number-list-row { page-break-inside:avoid;orphans:2;widows:2; }
+.number-list-row { display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.6em;margin:0 0 ${P.listAfter}pt;text-indent:0;text-align:left;line-height:${P.bodyLine}pt;break-inside:avoid; }
+.number-list-label { min-width:${Math.max(.5,P.listIndent-.6)}em; }
 .volume-page { text-align:center; padding-top:${Math.max(0,P.pageH*.30-P.mTop)}mm; }
 .volume-number { font-family:${fontStack(P.fChapterNumber)}; font-size:${P.volumeNumberSize}pt; line-height:1.5; margin-bottom:18pt; }
 .volume-name { font-family:${fontStack(P.fChapterTitle)}; font-size:${P.volumeTitleSize}pt; line-height:1.5; overflow-wrap:anywhere; }
@@ -1090,7 +1140,9 @@ function renderItems(items){
       out.push(`<li>${renderInline(val)}</li>`);continue;
     }
     if(listOpen){out.push('</ul>');listOpen=false;}
-    if(kind==="img") out.push(renderImage(val.path, val.caption));
+    if(kind==="table") out.push(renderMarkdownTable(val));
+    else if(kind==="list")out.push(`<div class="number-list-row"><span class="number-list-label">${val.type==='number'?esc(val.number)+'.':'•'}</span><span>${renderInline(val.text)}</span></div>`);
+    else if(kind==="img") out.push(renderImage(val.path, val.caption));
     else if(kind==="h") out.push(`<div class="subtitle"><span class="subtitle-text">${esc(val)}</span></div>`);
     else if(kind==="signature"){
       if(out.length)out[out.length-1]=out[out.length-1].replace(/<div class="para(\s[^"]*)?"/,(_,classes)=>`<div class="para signature-leading${classes||''}"`);
@@ -1266,12 +1318,25 @@ function splitChapterHeading(value){
   for(const pattern of patterns){const match=text.match(pattern);if(match)return {number:match[1],title:match[2].trim()};}
   return {number:"",title:text};
 }
+function renderTitlePageText(text){
+  const items=classify(text.split('\n'),false),images=items.filter(item=>item[0]==='img');
+  if(!images.length)return text.split('\n').filter(t=>t.trim()).map(t=>renderPara(t)).join('');
+  const width=(P.pageW-P.mLeft-P.mRight)*.7;
+  const textLines=items.filter(item=>item[0]!=='img').reduce((sum,item)=>sum+Math.ceil(Array.from(String(item[1])).length/Math.max(1,(P.pageW-P.mLeft-P.mRight)*72/25.4/P.bodySize)),0);
+  const available=Math.max(5,P.pageH-P.mTop-P.mBot-(P.titlePageTopLines*P.bodyLine+P.titlePageSize*1.5+24+(P.titlePageAuthor?P.authorSize*1.5:0)+textLines*P.bodyLine+images.length*(12+P.captionSize*1.4))*25.4/72);
+  return items.map(([kind,value])=>{
+    if(kind!=='img')return renderPara(String(value));
+    const info=imgInfo.get(value.path);
+    if(!info)return `<div>找不到扉页图片：${esc(value.path)}</div>`;
+    return `<div style="text-align:center;margin:12pt 0 0;break-inside:avoid"><img src="${escAttr(info.url)}" style="max-width:${width}mm;max-height:${available/images.length}mm;width:auto;height:auto;vertical-align:top">${value.caption?`<div style="font-size:${P.captionSize}pt;line-height:1.4">${esc(value.caption)}</div>`:''}</div>`;
+  }).join('');
+}
 function renderBook(){
   const d = parsedData;
   const out = []; let firstEl = true;
   if(P.titlePageOn){
     const titleText=P.titlePageText || (P.titlePageFromSource?d.titlePageText:"");
-    out.push(`<div class="title-page"><div class="title-page-name">${esc(P.titlePageTitle || (P.titlePageFromSource && d.titlePageTitle) || BOOK_NAME)}</div>${P.titlePageAuthor?`<div class="title-page-author">${esc(P.titlePageAuthor)}</div>`:""}${titleText?`<div class="title-page-text">${titleText.split("\n").filter(t=>t.trim()).map(text=>renderPara(text)).join("")}</div>`:""}</div>`);
+    out.push(`<div class="title-page"><div class="title-page-name">${esc(P.titlePageTitle || (P.titlePageFromSource && d.titlePageTitle) || BOOK_NAME)}</div>${P.titlePageAuthor?`<div class="title-page-author">${esc(P.titlePageAuthor)}</div>`:""}${titleText?`<div class="title-page-text">${renderTitlePageText(titleText)}</div>`:""}</div>`);
     firstEl=false;
   }
   if(d.preface != null){
@@ -1321,8 +1386,17 @@ function renderBook(){
         cp = `<div class="chapter-page chap2${br}" data-toc-key="c${chapterIdx}_0"><div class="chap2-title">${esc(ch.title)}</div></div>`;
       } else {
         cp = `<div class="chapter-page${br}" data-toc-key="c${chapterIdx}_0"><div style="height:${P.chapterTopLines*P.bodyLine}pt"></div>`;
-        cp += `<div class="chapter-title">${esc(ch.title)}</div><div class="chapter-rule"></div>`;
-        if(ch.intro) cp += `<div style="height:${P.bodyLine}pt"></div><div class="chapter-intro">${esc(ch.intro)}</div>`;
+        cp += `<div class="chapter-title">${esc(ch.title)}</div>${P.chapter1RuleOn!==false?'<div class="chapter-rule"></div>':''}`;
+        if(ch.intro){
+          const items=classify(ch.intro.split('\n'),false),images=items.filter(item=>item[0]==='img');
+          const text=items.filter(item=>item[0]!=='img').map(item=>item[1]).join('\n');
+          if(text)cp+=`<div style="height:${P.bodyLine}pt"></div><div class="chapter-intro">${esc(text)}</div>`;
+          const width=(P.pageW-P.mLeft-P.mRight)*.7;
+          const lines=text?Math.ceil(Array.from(text).length/Math.max(1,P.introBoxW*10/(P.introSize*25.4/72))):0;
+          const captionHeight=images.reduce((sum,item)=>sum+(item[1].caption?Math.ceil(Array.from(item[1].caption).length*P.captionSize/(width*72/25.4))*P.captionSize*1.4*25.4/72:0),0);
+          const available=Math.max(5,P.pageH-P.mTop-P.mBot-captionHeight-(P.chapterTopLines*P.bodyLine+P.chapterSize*1.3+20+(text?P.bodyLine+28+lines*P.introSize*1.8:0))*25.4/72-images.length*6);
+          for(const [,image] of images){const info=imgInfo.get(image.path);cp+=info?`<div style="text-align:center;margin-top:6mm;break-inside:avoid"><img src="${escAttr(info.url)}" style="max-width:${width}mm;max-height:${available/images.length}mm;width:auto;height:auto;vertical-align:top">${image.caption?`<div style="font-size:${P.captionSize}pt;line-height:1.4">${esc(image.caption)}</div>`:''}</div>`:`<div>找不到章节图片：${esc(image.path)}</div>`;}
+        }
         cp += `</div>`;
       }
       out.push(cp);
@@ -1341,7 +1415,7 @@ function renderBook(){
   endmatterEntries(d).forEach(item=>{
     const articles=item.articles||[];
     if(!articles.length){
-      out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.text,item.key==='afterword'?'afterword':'appendix',item.key)}</div>`);
+      out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.text,item.key==='afterword'||item.title.startsWith('致谢')?'afterword':'appendix',item.key)}</div>`);
     }else{
       if(item.intro)out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.intro,'appendix',item.key)}</div>`);
       articles.forEach((article,ai)=>{
@@ -1424,7 +1498,7 @@ function liftPageTopImages(){
     const sheetRect=sheet.getBoundingClientRect(),scale=sheetRect.width/sheet.offsetWidth;
     if(!Number.isFinite(scale)||scale<=0)continue;
     const visible=node=>{const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>sheetRect.left+1&&r.left<sheetRect.right-1&&r.bottom>sheetRect.top+1&&r.top<sheetRect.bottom-1;};
-    const items=[...content.querySelectorAll('.img-unit,.para,.article-title,.article-author,.subtitle,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')].filter(node=>visible(node)&&(node.matches('.img-unit')||node.textContent.trim()));
+    const items=[...content.querySelectorAll('.img-unit,.manuscript-table,.para,.article-title,.article-author,.subtitle,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')].filter(node=>visible(node)&&(node.matches('.img-unit')||node.textContent.trim()));
     const units=[...content.querySelectorAll('.img-unit')].filter(unit=>unit.querySelector('img')&&visible(unit.querySelector('img')));
     for(const unit of units){
       let displacement=items[0]===unit?-lift:items[items.length-1]===unit?drop:0;
@@ -1468,7 +1542,7 @@ function liftImageOnlyPages(){
     if(!points||!page.querySelector('.img-unit img'))continue;
     if(page.querySelector(".picture-pagination")){page.setAttribute("data-image-only-lift-pt",String(points));count++;continue;}
     // Captions belong to image groups; title/body/signature text makes this a mixed page.
-    const hasText=[...area.querySelectorAll('.para,.article-title,.article-author,.subtitle,.signature,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')]
+    const hasText=[...area.querySelectorAll('.manuscript-table,.para,.article-title,.article-author,.subtitle,.signature,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')]
       .some(node=>!node.closest('.img-unit')&&node.textContent.trim()&&node.getClientRects().length);
     if(hasText)continue;
     // Move the multicol viewport itself, so its top clipping boundary moves too.

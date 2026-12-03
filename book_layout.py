@@ -108,6 +108,8 @@ TITLE_BODY_GAP_LINES = 3
 DECO_W, DECO_H = 34.02, 72.57
 DECO_ON = True  # 是否展示文章标题旁的矩形装饰
 BODY_EACH_LINE = False  # 旧 MD 可选择将每个物理行视为独立段落
+LIST_AFTER = 4
+LIST_INDENT = 2
 TITLE_FIT_PLAN = {}
 YEAR_SIZE = 13
 F_YEAR = '方正楷体_GBK'
@@ -310,10 +312,29 @@ def R(p, text, cn=None, size=None, color=BLACK, bold=False,
 def add_bullet_para(p, text):
     # Word's native list style retains editable bullets and hanging indentation.
     p.style = 'List Bullet'
-    set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
-    p.paragraph_format.left_indent = Pt(BODY_SIZE * 1.5)
-    p.paragraph_format.first_line_indent = Pt(-BODY_SIZE * 1.5)
+    set_para(p, LEFT, 0, LIST_AFTER, BODY_LINE)
+    p.paragraph_format.keep_together = True
+    p.paragraph_format.widow_control = True
+    p.paragraph_format.keep_with_next = False
+    p.paragraph_format.left_indent = Pt(BODY_SIZE * LIST_INDENT)
+    p.paragraph_format.first_line_indent = Pt(-BODY_SIZE * LIST_INDENT)
     add_body_para(p, text)
+
+
+def add_list_para(p, item):
+    from docx.enum.text import WD_TAB_ALIGNMENT
+    marker=str(item['number'])+'.' if item['type']=='number' else '•'
+    hanging=max(LIST_INDENT,len(marker)*.6+1)*BODY_SIZE
+    level=item.get('level',0)*LIST_INDENT*BODY_SIZE
+    set_para(p,LEFT,0,LIST_AFTER,BODY_LINE)
+    p.paragraph_format.keep_together = True
+    p.paragraph_format.widow_control = True
+    p.paragraph_format.keep_with_next = False
+    p.paragraph_format.left_indent=Pt(level+hanging)
+    p.paragraph_format.first_line_indent=Pt(-hanging)
+    p.paragraph_format.tab_stops.add_tab_stop(Pt(level+hanging),WD_TAB_ALIGNMENT.LEFT)
+    R(p,marker+'\t',size=BODY_SIZE)
+    add_body_para(p,item['text'])
 
 
 def add_subtitle(p, text):
@@ -929,6 +950,11 @@ def is_signature_date(value):
     return bool(SIGNATURE_DATE_RE.fullmatch(text))
 
 
+def add_manuscript_table(doc, data):
+    from markdown_tables import add_word_table
+    return add_word_table(doc, data, sys.modules[__name__])
+
+
 def classify(lines, base_dir=None, poem=False):
     """把一篇文章的正文行分类成 items 列表：
     ('p', text) 正文段（可含 {{特殊字体}} 行内标记）  ('palt', text) 整段特殊字体（{{ }} 块内）  ('h', text) 小标题  ('num', text) 序号  ('img', (path, caption)) 插图
@@ -958,6 +984,14 @@ def classify(lines, base_dir=None, poem=False):
         if not s:
             k += 1
             continue
+        from markdown_tables import read_table
+        table=read_table(ls,k)
+        if table:
+            value,k=table;items.append(('table',value));continue
+        from manuscript_lists import list_item
+        listed=list_item(s)
+        if listed:
+            items.append(listed);k+=1;continue
         following = k + 1
         while following < m and not ls[following]:
             following += 1
@@ -1119,7 +1153,7 @@ def parse_book(src=None):
         if not s:
             i += 1
             continue
-        appendix = re.match(r'^(#{1,4})\s+(附录.*)$', s)
+        appendix = re.match(r'^(#{1,4})\s+((?:附录|致谢).*)$', s)
         if appendix:
             title, body = appendix.group(2).strip(), []
             level = len(appendix.group(1))
@@ -1127,7 +1161,7 @@ def parse_book(src=None):
             while i < n:
                 line = raw[i].strip()
                 heading = re.match(r'^(#{1,6})(?:\s|$)', line)
-                if heading and (len(heading.group(1)) <= level or re.match(r'^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)', line) or re.match(r'^#{1,4}\s+附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$)', line)):
+                if heading and (len(heading.group(1)) <= level or re.match(r'^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)', line) or re.match(r'^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))', line)):
                     break
                 body.append(line)
                 i += 1
@@ -1406,6 +1440,8 @@ def build_article(doc, art, first, recto=True, anchor=None):
     page_h_pt = (PAGE_H - M_TOP - M_BOT) * 72 / 25.4
     img_max_w = image_max_width_cm()
     for kind, text in picture_page_items(doc, art["items"]):
+        if kind=='table':
+            add_manuscript_table(doc,text);continue
         if kind == "img":
             path, caption = text
             # Word knows the actual remaining space; do not insert estimated breaks.
@@ -1418,6 +1454,8 @@ def build_article(doc, art, first, recto=True, anchor=None):
             add_subtitle(p, text)
         elif kind == "li":
             add_bullet_para(p, text)
+        elif kind == 'list':
+            add_list_para(p,text)
         elif kind == "signature":
             bind_signature_to_previous(p)
             set_para(p, RIGHT, 0, BODY_AFTER, BODY_LINE)
@@ -1494,6 +1532,9 @@ def add_volume_page(doc, volume, anchor=None):
         R(p, volume["title"], cn=F_CHAPTER_TITLE, size=VOLUME_TITLE_SIZE)
 
 
+CHAPTER1_RULE_ON = True
+
+
 def add_chapter_page(doc, title, intro=None, anchor=None):
     """篇章页：章节名居中 + 居中下划线 +（可选）下方居中文本框。占一整页。
     换页由「节」的分页负责，这里不再加 page_break。
@@ -1506,12 +1547,39 @@ def add_chapter_page(doc, title, intro=None, anchor=None):
     set_para(p, CENTER, 0, 0, 1.0)
     R(p, title, cn=F_CHAPTER_TITLE, size=CHAPTER_SIZE)
     add_anchor(p, anchor)
-    add_chapter_rule(doc)
+    if CHAPTER1_RULE_ON:
+        add_chapter_rule(doc)
+    chapter_items=classify((intro or '').split('\n'),base_dir=os.path.dirname(os.path.abspath(SRC)))
+    images=[value for kind,value in chapter_items if kind=='img']
+    if images:
+        intro='\n'.join(str(value) for kind,value in chapter_items if kind!='img') or None
     if intro:
         sp = doc.add_paragraph()
         set_para(sp, LEFT, 0, 0, BODY_LINE)
         R(sp, "", size=BODY_SIZE)
         add_textbox(doc, intro, font=F_CHAPTER_INTRO)
+    if images:
+        from PIL import Image
+        import math
+        width=(PAGE_W-M_LEFT-M_RIGHT)*.7
+        lines=math.ceil(len(intro or '')/max(1,INTRO_BOX_W*10/(INTRO_SIZE*25.4/72)))
+        caption_height=sum(math.ceil(len(caption)*CAPTION_SIZE/max(1,width*72/25.4))*CAPTION_SIZE*1.4*25.4/72 for _,caption in images if caption)
+        available=max(5,PAGE_H-M_TOP-M_BOT-caption_height-(CHAPTER_TOP_LINES*BODY_LINE+CHAPTER_SIZE*1.3+20+(BODY_LINE+28+lines*INTRO_SIZE*1.8 if intro else 0))*25.4/72-len(images)*6)
+        for path,caption in images:
+            with Image.open(path) as image:
+                iw,ih=image.size
+            scale=min(width/iw,available/len(images)/ih)
+            ip=doc.add_paragraph()
+            set_para(ip,CENTER,6*72/25.4,0,1.0)
+            ip.add_run().add_picture(path,width=Mm(iw*scale),height=Mm(ih*scale))
+            if caption:
+                ip.paragraph_format.keep_with_next=True
+                cp=doc.add_paragraph();set_para(cp,CENTER,0,0,CAPTION_SIZE*1.4)
+                R(cp,caption,size=CAPTION_SIZE)
+
+
+TITLE_PAGE_TOP_LINES = 4
+TITLE_PAGE_ALIGN = CENTER
 
 
 def add_title_page(doc, title, author="", size=24, text="", background_follows_theme=False):
@@ -1522,23 +1590,46 @@ def add_title_page(doc, title, author="", size=24, text="", background_follows_t
         color=RGBColor.from_string('20251C' if brightness>=160 else 'FFFFFF')
     p = doc.add_paragraph()
     # Place the title in the upper middle of the finished page.
-    offset = max(0, PAGE_H * 0.32 - M_TOP)
-    p.alignment = CENTER
-    p.paragraph_format.space_before = Mm(offset)
+    offset = max(0, TITLE_PAGE_TOP_LINES) * BODY_LINE
+    p.alignment = TITLE_PAGE_ALIGN
+    p.paragraph_format.space_before = Pt(offset)
     p.paragraph_format.space_after = Pt(24)
     p.paragraph_format.line_spacing = 1.5
     R(p, title, cn=F_TITLE, size=size, color=color)
     if author:
         p = doc.add_paragraph()
-        p.alignment = CENTER
+        p.alignment = TITLE_PAGE_ALIGN
         p.paragraph_format.space_after = Pt(0)
         R(p, author, cn=F_AUTHOR, size=AUTHOR_SIZE, color=color)
 
-    if text:
+    title_items=classify((text or '').split('\n'),base_dir=os.path.dirname(os.path.abspath(SRC)))
+    title_images=[value for kind,value in title_items if kind=='img']
+    if title_images:
+        import math
+        from PIL import Image
+        width=(PAGE_W-M_LEFT-M_RIGHT)*.7
+        text_lines=sum(math.ceil(len(str(value))/max(1,(PAGE_W-M_LEFT-M_RIGHT)*72/25.4/BODY_SIZE)) for kind,value in title_items if kind!='img')
+        available=max(5,PAGE_H-M_TOP-M_BOT-(TITLE_PAGE_TOP_LINES*BODY_LINE+size*1.5+24+(AUTHOR_SIZE*1.5 if author else 0)+text_lines*BODY_LINE+len(title_images)*(12+CAPTION_SIZE*1.4))*25.4/72)
+        for kind,value in title_items:
+            if kind!='img':
+                p=doc.add_paragraph();set_para(p,TITLE_PAGE_ALIGN,0,BODY_AFTER,BODY_LINE)
+                add_body_para(p,str(value))
+                for run in p.runs:run.font.color.rgb=color
+                continue
+            path,caption=value
+            with Image.open(path) as image:iw,ih=image.size
+            scale=min(width/iw,available/len(title_images)/ih)
+            p=doc.add_paragraph();set_para(p,CENTER,12,0,1.0)
+            p.add_run().add_picture(path,width=Mm(iw*scale),height=Mm(ih*scale))
+            if caption:
+                p.paragraph_format.keep_with_next=True
+                cp=doc.add_paragraph();set_para(cp,CENTER,0,0,CAPTION_SIZE*1.4)
+                R(cp,caption,size=CAPTION_SIZE,color=color)
+    elif text:
         for line in text.split("\n"):
             if not line.strip(): continue
             p = doc.add_paragraph()
-            set_para(p, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
+            set_para(p, TITLE_PAGE_ALIGN, 0, BODY_AFTER, BODY_LINE)
             R(p, line, cn=F_BODY, size=BODY_SIZE, color=color)
 
 
@@ -1555,6 +1646,8 @@ def add_front_page(doc, title, text, anchor=None):
     base_dir = os.path.dirname(os.path.abspath(SRC))
     max_width = image_max_width_cm()
     for kind, value in picture_page_items(doc, classify((text or '').split('\n'), base_dir=base_dir)):
+        if kind=='table':
+            add_manuscript_table(doc,value);continue
         if kind == 'img':
             add_image(doc, value[0], value[1], max_width)
             continue
@@ -1566,6 +1659,8 @@ def add_front_page(doc, title, text, anchor=None):
             add_body_para(bp, value, size=BODY_SIZE)
         elif kind == 'li':
             add_bullet_para(bp, value)
+        elif kind == 'list':
+            add_list_para(bp,value)
         elif kind == 'h':
             set_para(bp, LEFT, 0, BODY_AFTER, BODY_LINE)
             bp.paragraph_format.keep_with_next = True

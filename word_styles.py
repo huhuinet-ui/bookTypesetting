@@ -64,7 +64,7 @@ def install_styles(full, params, artwork):
                     pf.space_before=Pt(20*scale);pf.space_after=Pt(17*scale);pf.line_spacing=Pt(max(19*scale, chapter_size*1.3))
                     pf.keep_with_next=True
                     pf.left_indent=Pt(indent_pt)
-                    is_afterword=chapter.get('toc_key')=='__book_afterword__'
+                    is_afterword=chapter.get('toc_key')=='__book_afterword__' or chapter['title'].startswith('致谢')
                     heading_size=row_size if is_afterword else chapter_size
                     if is_afterword:
                         book.R(p, chapter['title'], cn=book.F_BODY, size=heading_size, bold=True)

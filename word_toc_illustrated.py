@@ -150,7 +150,7 @@ def install_illustrated_toc(full, params):
             page_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
             snap = OxmlElement('w:snapToGrid'); snap.set(qn('w:val'), '0')
             p._p.get_or_add_pPr().append(snap)
-            is_afterword=key=='__book_afterword__'
+            is_afterword=key=='__book_afterword__' or (text.startswith('致谢') and kind=='chapter')
             size = article_size if is_afterword else 13 if kind == 'volume' else chapter_size if kind == 'chapter' else article_size
             font = book.F_BODY if is_afterword or kind=='article' else book.F_CHAPTER_TITLE
             if number:

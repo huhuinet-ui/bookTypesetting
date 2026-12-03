@@ -12,8 +12,8 @@
 - 图注：支持跳过图片后的空段落、同段说明及“图片说明：/图注：/图1：”等写法；下一段若为「图：xxx」「图1-1：xxx」或 Word 题注样式，自动取为图注
   （带编号的「图1-1：xxx」整行保留，含编号）
 - 普通正文的整段加粗保留为 **文字**，不凭加粗猜文章标题；
-- 兜底（样式丢失时）：「数字.」开头独立短段→小节标题；
-  这些靠猜的行会列在最后的「需人工核对」清单里
+- Word 自动编号和手动数字编号转为有序列表；项目符号转为无序列表，
+  不再把短编号项猜成小节标题。
 - 可选开关（默认关闭）：整段被【】包起来的行→去掉【】。既处理普通正文段（转成 ##### 小标题），
   也处理带标题样式的段（如「标题5」的【xxx】→ ##### xxx，只去括号、层级不变）。
   打开方式：把 BRACKET_AS_SUBTITLE 改成 True，或命令行加 --bracket-subtitle
@@ -25,6 +25,8 @@ if (getattr(sys.stdout, "encoding", "") or "").lower() != "utf-8":
 from docx import Document
 from docx.oxml.ns import qn
 from docx.text.run import Run
+from docx.text.paragraph import Paragraph
+from docx.table import Table
 
 PREFACE_KEYS = ("自序", "前言", "前沿", "序言", "代序", "写在前面")
 IMG_EXT = {"jpeg": "jpg", "jpe": "jpg"}
@@ -61,6 +63,8 @@ def find_caption(paras, index):
     previous = paras[index]
     for j in range(index+1, len(paras)):
         candidate = paras[j]
+        if isinstance(candidate, Table):
+            return None, index
         if previous._p.getnext() is not candidate._p:
             return None, index
         if candidate._p.find(".//"+qn("a:blip")) is not None:
@@ -212,6 +216,24 @@ def extracted_image(blip, blob, ext):
         return blob, ext
 
 
+def table_markdown(table):
+    rows=[]
+    for row in table.rows:
+        cells=[]
+        seen=set()
+        for cell in row.cells:
+            # Markdown has no merged cells: retain text in its first grid slot.
+            text='' if cell._tc in seen else '<br>'.join(paragraph_markdown(p) for p in cell.paragraphs)
+            seen.add(cell._tc)
+            cells.append(text.replace('&','&amp;').replace('|','&#124;').replace('\\\n','<br>').replace('\n','<br>'))
+        rows.append(cells)
+    if not rows:return ''
+    width=max(map(len,rows))
+    rows=[row+['']*(width-len(row)) for row in rows]
+    line=lambda row:'| '+' | '.join(row)+' |'
+    return '\n'.join([line(rows[0]),line(['---']*width)]+[line(row) for row in rows[1:]])
+
+
 def convert(src, out=None, bracket_subtitle=None):
     if bracket_subtitle is None:
         bracket_subtitle = BRACKET_AS_SUBTITLE
@@ -222,13 +244,24 @@ def convert(src, out=None, bracket_subtitle=None):
     img_dir = os.path.join(os.path.dirname(src), "图")
     os.makedirs(img_dir, exist_ok=True)
 
-    paras = doc.paragraphs
+    paras = [Paragraph(node,doc) if node.tag==qn('w:p') else Table(node,doc)
+             for node in doc.element.body if node.tag in (qn('w:p'),qn('w:tbl'))]
     n = len(paras)
     lines, suspicious = [], []
     img_no = 0
+    table_no = 0
+    table_notes = []
+    list_counters = {}
     i = 0
     while i < n:
         p = paras[i]
+        if isinstance(p,Table):
+            table_no+=1
+            if p._tbl.find('.//'+qn('w:gridSpan')) is not None or p._tbl.find('.//'+qn('w:vMerge')) is not None:
+                table_notes.append(f'表格 {table_no}：合并单元格已转为普通网格，请检查结构。')
+            if p._tbl.find('.//'+qn('a:blip')) is not None or any(node is not p._tbl for node in p._tbl.iter(qn('w:tbl'))):
+                table_notes.append(f'表格 {table_no}：包含表内图片或嵌套表格，当前只保留单元格段落文字，请人工核对。')
+            lines.append(table_markdown(p));i+=1;continue
         text = p.text.strip()
         style = paragraph_style_name(p)
 
@@ -291,12 +324,17 @@ def convert(src, out=None, bracket_subtitle=None):
                 continue
 
         # 加粗是正文强调，不据此推断文章边界；文章标题由 Word 标题样式决定。
-        # 兼容旧稿的「数字.开头独立短段」小节写法。
-        if re.match(r"^\d{1,2}\.\s", text) and len(text) <= 30 and _empty(paras, i - 1):
-            lines.append(f"##### {text}")
-            suspicious.append(("小节标题(猜)", text))
-            i += 1
-            continue
+        from manuscript_lists import list_item, word_list_marker
+        marker=word_list_marker(p,list_counters)
+        manual=list_item(text)
+        if marker:
+            lines.append(marker+paragraph_markdown(p));i+=1;continue
+        if manual:
+            kind,value=manual
+            prefix='- ' if kind=='li' or value['type']=='bullet' else str(value['number'])+'. '
+            formatted=paragraph_markdown(p)
+            formatted=re.sub(r'^(\*{1,3})?\s*(?:\d{1,4}[.．、)]\s*|[-+*]\s+|[·•●▪‣]\s*)',lambda m:m[1] or '',formatted)
+            lines.append(prefix+formatted);i+=1;continue
 
         lines.append(paragraph_markdown(p))
         i += 1
@@ -306,6 +344,8 @@ def convert(src, out=None, bracket_subtitle=None):
 
     print(f"已生成 {out}")
     print(f"提取图片 {img_no} 张 → {img_dir}")
+    print(f'保留表格 {table_no} 张')
+    for note in table_notes:print(note)
     if suspicious:
         print(f"\n以下 {len(suspicious)} 处是「样式丢失后靠猜」的标题，请人工核对：")
         for kind, t in suspicious:

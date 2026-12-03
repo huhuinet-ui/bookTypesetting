@@ -19,6 +19,11 @@ def main():
     from docx.shared import RGBColor
     from docx.enum.text import WD_TAB_LEADER
     p = config["params"]
+    full.book.LIST_AFTER = max(0,min(40,float(p.get('listAfter',4))))
+    full.book.LIST_INDENT = max(1,min(6,float(p.get('listIndent',2))))
+    full.book.TITLE_PAGE_TOP_LINES = max(0,min(30,float(p.get('titlePageTopLines',4))))
+    full.book.TITLE_PAGE_ALIGN = {'左对齐':full.book.LEFT,'居中':full.book.CENTER,'右对齐':full.book.RIGHT}.get(p.get('titlePageAlign'),full.book.CENTER)
+    full.book.CHAPTER1_RULE_ON = p.get('chapter1RuleOn', True) is not False
     full.book.YEAR_SIZE = float(p.get('yearSize', 13))
     full.book.F_YEAR = str(p.get('yearFont', '方正楷体_GBK'))
     for key,attr,default in [('yearRuleW','YEAR_RULE_W',2.56),('yearRulePt','YEAR_RULE_PT',.25),('yearRuleBefore','YEAR_RULE_BEFORE',9.75),('yearRuleAfter','YEAR_RULE_AFTER',17.3),('yearBodyGap','YEAR_BODY_GAP',78)]:
@@ -76,7 +81,13 @@ def main():
     # Uploaded manuscripts may reference only uploaded files, never local disk paths.
     root = Path(config["root"]).resolve()
     data = full.book.parse_book()
+    if full.TITLE_PAGE:
+        title_text=full.TITLE_PAGE_TEXT or ((data.get('title_page') or '') if full.TITLE_PAGE_FROM_SOURCE else '')
+        for kind,val in full.book.classify(title_text.split('\n'),base_dir=str(Path(config['source']).parent)):
+            if kind=='img':validate_image_path(val[0],root)
     for ch in data["chapters"]:
+        for kind,val in full.book.classify((ch.get('intro') or '').split('\n'),base_dir=str(Path(config['source']).parent)):
+            if kind=='img':validate_image_path(val[0],root)
         for article in ch["articles"]:
             for kind, val in article["items"]:
                 if kind == "img":
