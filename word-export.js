@@ -48,7 +48,7 @@ async function exportNativeWord(){
       const canvas=document.createElement('canvas');
       canvas.width=isChap2()?800:400;
       canvas.height=isChap2()?1100:isChap6()?Math.round(canvas.width*(P.pageH+2*printInset())*.09/((P.pageW+2*printInset())*.13)):500;
-      const svg=isChap6()?chap6TreeSVG(canvas.width,canvas.height):isChap5()?chap5PlaneSVG():isChap4()?chap4RoseSVG():chap2OrnamentSVG();
+      const svg=isFootprintChap()?footprintSVG():isChap6()?chap6TreeSVG(canvas.width,canvas.height):isChap5()?chap5PlaneSVG():isChap4()?chap4RoseSVG():chap2OrnamentSVG();
       const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
       try{
         const image=new Image();image.src=url;await image.decode();

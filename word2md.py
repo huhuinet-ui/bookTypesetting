@@ -296,6 +296,13 @@ def convert(src, out=None, bracket_subtitle=None):
             i += 1
             continue
 
+        # Explicit standalone appendix labels remain structural even when
+        # the original document omitted a Word heading style.
+        appendix_title=re.fullmatch(r'附[\s　]*[录錄](?:[一二三四五六七八九十百零〇两0-9A-Za-z]+)?(?:[\s:：、].*)?',text)
+        if appendix_title and len(text)<=80:
+            lines.append('# '+re.sub(r'^附[\s　]*[录錄]','附录',text))
+            i+=1;continue
+
         # 有标题样式的：直接映射
         level = paragraph_heading_level(p)
         if level:

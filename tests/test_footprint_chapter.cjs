@@ -1,0 +1,12 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'../排版工具.html'),'utf8');
+const context=vm.createContext({P:{chapterStyle:'版式六：脚印线描+竖排引言'}});
+vm.runInContext(source.slice(source.indexOf('function isFootprintChap('),source.indexOf('function isChap6(')),context);
+vm.runInContext(source.slice(source.indexOf('function footprintSVG('),source.indexOf('function chap4RoseSVG(')),context);
+assert.equal(context.isFootprintChap(),true);
+const svg=context.footprintSVG();assert(svg.includes('fill="none"'));
+assert.equal((svg.match(/<ellipse /g)||[]).length,10);
+assert.equal((svg.match(/<path /g)||[]).length,4);
+assert(source.includes('版式三：玫瑰线描+竖排引言'));
+assert(source.includes('版式六：脚印线描+竖排引言'));
+console.log('Footprint chapter option and vector artwork verified');

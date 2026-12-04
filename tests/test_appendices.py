@@ -7,6 +7,13 @@ import book_full as full
 
 
 class AppendixTests(unittest.TestCase):
+    def test_formatted_and_traditional_appendix_heading_is_structural(self):
+        for heading in ['# **附录：计划**','### 附 錄：计划','## 附 录：计划']:
+            with self.subTest(heading=heading),tempfile.TemporaryDirectory() as directory:
+                source=Path(directory)/'source.md'
+                source.write_text('#### 文章\n正文。\n'+heading+'\n附录正文。',encoding='utf-8')
+                data=book.parse_book(str(source))
+                self.assertEqual(data['appendices'][0]['title'],'附录：计划')
     def test_legacy_article_level_afterword_ends_appendix(self):
         root=Path(__file__).resolve().parents[1]/'tmp'/'appendix-tests'
         root.mkdir(parents=True,exist_ok=True)

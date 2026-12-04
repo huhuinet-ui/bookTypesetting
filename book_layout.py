@@ -110,6 +110,8 @@ DECO_ON = True  # 是否展示文章标题旁的矩形装饰
 BODY_EACH_LINE = False  # 旧 MD 可选择将每个物理行视为独立段落
 LIST_AFTER = 4
 LIST_INDENT = 2
+APPENDIX_LABEL_ON = True
+APPENDIX_LABEL_SIZE = 9
 TITLE_FIT_PLAN = {}
 YEAR_SIZE = 13
 F_YEAR = '方正楷体_GBK'
@@ -1149,6 +1151,9 @@ def parse_book(src=None):
     i = 0
     while i < n:
         s = raw[i].strip()
+        marked=re.match(r'^(#{1,4})\s+(?:\*\*)?(附[\s　]*[录錄].*?)(?:\*\*)?$',s)
+        if marked:
+            s=marked[1]+' '+re.sub(r'^附[\s　]*[录錄]','附录',marked[2])
         s = re.sub(r'^#{2,4}\s+((?:后记|跋)(?:[\s:：、—–-].*)?)$', r'# \1', s)
         if not s:
             i += 1
@@ -1401,6 +1406,12 @@ def build_article(doc, art, first, recto=True, anchor=None):
         if not first and k == 0:
             sp.paragraph_format.page_break_before = True
         R(sp, "", size=BODY_SIZE)
+    if art.get('appendix_article') and APPENDIX_LABEL_ON:
+        label=doc.add_paragraph()
+        set_para(label,align,0,4,APPENDIX_LABEL_SIZE*1.2)
+        label.paragraph_format.keep_with_next=True
+        label.paragraph_format.keep_together=True
+        R(label,'【附录】',cn=F_BODY,size=APPENDIX_LABEL_SIZE,color=BOOK_COLOR)
     pt = doc.add_paragraph()
     set_para(pt, align, 0, 0, 1.0)
     R(pt, art["title"], cn=F_TITLE, size=fitted_title_size('article', art['title'], TITLE_SIZE))

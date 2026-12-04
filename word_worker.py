@@ -19,6 +19,8 @@ def main():
     from docx.shared import RGBColor
     from docx.enum.text import WD_TAB_LEADER
     p = config["params"]
+    full.book.APPENDIX_LABEL_ON = p.get('appendixLabelOn',True) is not False
+    full.book.APPENDIX_LABEL_SIZE = max(5,min(20,float(p.get('appendixLabelSize',9))))
     full.book.LIST_AFTER = max(0,min(40,float(p.get('listAfter',4))))
     full.book.LIST_INDENT = max(1,min(6,float(p.get('listIndent',2))))
     full.book.TITLE_PAGE_TOP_LINES = max(0,min(30,float(p.get('titlePageTopLines',4))))

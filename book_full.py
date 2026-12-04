@@ -254,7 +254,7 @@ def build_document(data, page_map, pad):
         for index, article in enumerate(articles):
             article_token='zq{:04d}wz'.format(len(anchors))
             anchors.append((article_token,article['toc_key']))
-            book.build_article(doc,article,index==0 and not item.get('intro'),
+            book.build_article(doc,dict(article,appendix_article=item['title'].startswith('附录')),index==0 and not item.get('intro'),
                                recto=page_map.get(article['toc_key'],1)%2==1,anchor=article_token)
 
     for sec in doc.sections:
