@@ -113,7 +113,11 @@ def install_chapters(full, params, artwork):
         if second:
             inset=(book.page_inset()+params.get('chapter2Inset',13))*72/25.4
             shape(inset,inset,W-2*inset,H-2*inset,border=params.get('bookColor','#DEB887'))
-            if artwork:shape(0,0,W,H,image=artwork[0])
+            # Keep the image object itself inside the trimmed page, independently
+            # of transparent pixels or clipping in the client-supplied artwork.
+            if artwork:
+                safe=(book.page_inset()+2)*72/25.4
+                shape(safe,safe,max(1,book.PAGE_W-4)*72/25.4,max(1,book.PAGE_H-4)*72/25.4,image=artwork[0])
             size=params.get('chapter2TitleSize',18)
             shape(W*.46,H*params.get('chapter2Top',40)/100,size*1.7,H*.52,title,size=size,color=params.get('bookColor','#DEB887'),vertical=True,fill='#FFFFFF',preserve_spaces=True,letter_spacing=3)
         else:

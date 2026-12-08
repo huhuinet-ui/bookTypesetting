@@ -47,8 +47,8 @@ async function exportNativeWord(){
       status.textContent='正在准备章节装饰，文字将以可编辑格式导出…';
       const canvas=document.createElement('canvas');
       canvas.width=isChap2()?800:400;
-      canvas.height=isChap2()?1100:isChap6()?Math.round(canvas.width*(P.pageH+2*printInset())*.09/((P.pageW+2*printInset())*.13)):500;
-      const svg=isFootprintChap()?footprintSVG():isChap6()?chap6TreeSVG(canvas.width,canvas.height):isChap5()?chap5PlaneSVG():isChap4()?chap4RoseSVG():chap2OrnamentSVG();
+      canvas.height=isChap2()?Math.round(canvas.width*Math.max(1,P.pageH-4)/Math.max(1,P.pageW-4)):isChap6()?Math.round(canvas.width*(P.pageH+2*printInset())*.09/((P.pageW+2*printInset())*.13)):500;
+      const svg=isFootprintChap()?footprintSVG():isChap6()?chap6TreeSVG(canvas.width,canvas.height):isChap5()?chap5PlaneSVG():isChap4()?chap4RoseSVG():chap2OrnamentSVG(true);
       const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
       try{
         const image=new Image();image.src=url;await image.decode();

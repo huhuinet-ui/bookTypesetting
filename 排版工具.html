@@ -363,8 +363,8 @@ const GROUPS = [
    {k:"toc3ExtraWidth",l:"版式3·目录栏加宽",t:"num",d:5,u:"mm",s:0.5,min:0,max:20},
    {k:"tocTitle",l:"目录大标题",t:"text",d:"目录"},
    {k:"tocTitleSize",l:"大标题字号",t:"num",d:12,u:"pt",s:0.5,min:6,max:40},
-   {k:"tocEntrySize",l:"条目字号",t:"num",d:8,u:"pt",s:0.5,min:6,max:30},
-   {k:"chapterTocSize",l:"章节条目字号",t:"num",d:9.5,u:"pt",s:0.5,min:6,max:30},
+   {k:"tocEntrySize",l:"条目字号",t:"num",d:9.5,u:"pt",s:0.5,min:6,max:30},
+   {k:"chapterTocSize",l:"章节条目字号",t:"num",d:10,u:"pt",s:0.5,min:6,max:30},
    {k:"chapterTocBold",l:"章节条目加粗",t:"bool",d:true},
    {k:"articleIndentPt",l:"文章条目缩进",t:"num",d:24,u:"pt",s:1,min:0,max:100},
    {k:"entrySpacing",l:"条目行距倍数",t:"num",d:1.2,u:"",s:0.1,min:1,max:3},
@@ -1754,7 +1754,7 @@ function chap4RoseSVG(){
   <path d="M32 48 Q29 63 54 66 Q74 65 87 51 Q64 54 59 47 Q46 37 32 48Z M36 53 Q47 49 59 55 Q69 59 80 54 M54 66 Q48 73 41 73 M59 47 Q68 40 76 30 Q69 18 55 23 Q43 25 43 32 Q54 31 59 39Z M43 32 Q51 42 59 39 Q67 35 68 29 Q59 26 54 31 Q52 35 59 35 M76 30 L82 40 M23 43 L20 54"/>
   </svg>`;
 }
-function chap2OrnamentSVG(){
+function chap2OrnamentSVG(trimOnly=false){
   // Reference chapter ornament: 21 independent cubic splines. Keep each curve's
   // control points: interpolating only two edges loses the twisted line bundles.
   // Coordinates are normalized to the reference page; SVG stays vector in print.
@@ -1767,7 +1767,8 @@ function chap2OrnamentSVG(){
     return `<path d="${d}"/>`;
   }).join("");
   // Match the original artwork's top/bottom clipping and fine neutral gray ink.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none" fill="none" stroke="#A0A0A0" stroke-width="${(0.469/484.724*W).toFixed(4)}"><svg x="${safe}" y="${safe}" width="${artW}" height="${artH}" viewBox="${safe} ${safe} ${artW} ${artH}" overflow="hidden">${paths}</svg></svg>`;
+  const viewBox=trimOnly?`${safe} ${safe} ${artW} ${artH}`:`0 0 ${W} ${H}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%" preserveAspectRatio="none" fill="none" stroke="#A0A0A0" stroke-width="${(0.469/484.724*W).toFixed(4)}"><svg x="${safe}" y="${safe}" width="${artW}" height="${artH}" viewBox="${safe} ${safe} ${artW} ${artH}" overflow="hidden">${paths}</svg></svg>`;
 }
 function addChap2Frame(sheet){
   const inset = printInset() + P.chapter2Inset;
@@ -1777,9 +1778,13 @@ function addChap2Frame(sheet){
   sheet.appendChild(d);
 }
 function addChap2Ornament(sheet){
+  const safe=printInset()+2,w=Math.max(1,P.pageW-4),h=Math.max(1,P.pageH-4);
   const d = document.createElement("div");
-  d.style.cssText = `position:absolute;left:0;top:0;width:${P.pageW + 2*printInset()}mm;height:${P.pageH + 2*printInset()}mm;z-index:-1;pointer-events:none;`;
-  d.innerHTML = chap2OrnamentSVG();
+  d.className="chapter2-ornament";
+  // Clip the actual DOM container too: preview and PDF must not rely on a
+  // nested SVG viewport to contain strokes near the trimmed page edges.
+  d.style.cssText = `position:absolute;left:${safe}mm;top:${safe}mm;width:${w}mm;height:${h}mm;overflow:hidden;contain:paint;z-index:-1;pointer-events:none;`;
+  d.innerHTML = chap2OrnamentSVG(true);
   sheet.appendChild(d);
 }
 function addHeader(sheet, isRight, name, num){
