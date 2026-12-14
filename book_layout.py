@@ -1158,7 +1158,7 @@ def parse_book(src=None):
         if not s:
             i += 1
             continue
-        appendix = re.match(r'^(#{1,4})\s+((?:附录|致谢).*)$', s)
+        appendix = re.match(r'^(#{1,4})\s+((?:附录|致谢|彩蛋(?:篇)?(?=[\s|｜:：、—–-]|$)).*)$', s)
         if appendix:
             title, body = appendix.group(2).strip(), []
             level = len(appendix.group(1))
@@ -1166,12 +1166,12 @@ def parse_book(src=None):
             while i < n:
                 line = raw[i].strip()
                 heading = re.match(r'^(#{1,6})(?:\s|$)', line)
-                if heading and (len(heading.group(1)) <= level or re.match(r'^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)', line) or re.match(r'^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))', line)):
+                if heading and (len(heading.group(1)) <= level or re.match(r'^#{1,4}\s+(?:后记|跋|彩蛋篇|彩蛋)(?:[\s|｜:：、—–-]|$)', line) or re.match(r'^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))', line)):
                     break
                 body.append(line)
                 i += 1
             endmatter_order.append({'kind': 'appendix', 'index': len(appendices)})
-            appendices.append(parse_appendix(title, body, src_dir))
+            appendices.append({'title':title, 'text':'\n'.join(body).strip(), 'intro':'', 'articles':[], 'presentation':'afterword'} if title.startswith('彩蛋') else parse_appendix(title, body, src_dir))
             continue
         # 前言/自序/序言/代序/写在前面 与 后记/跋（单 # 开头，且不是 ## 或 ### 或 ####）
         if s.startswith("# ") and not s.startswith("##"):
@@ -1546,11 +1546,30 @@ def add_volume_page(doc, volume, anchor=None):
 CHAPTER1_RULE_ON = True
 
 
+def chapter_intro_layout(title, intro):
+    """Estimate natural paragraph height, then spend only spare height on top whitespace."""
+    import math, unicodedata
+    width = max(1, min(INTRO_BOX_W * 10, PAGE_W - M_LEFT - M_RIGHT))
+    capacity = max(1, width * 72 / 25.4 / INTRO_SIZE)
+    lines = [line.strip() for line in (intro or '').split('\n') if line.strip()]
+    height = 0
+    for line in lines:
+        units = sum(1 if unicodedata.east_asian_width(ch) in ('W', 'F') else .55 for ch in line)
+        height += max(1, math.ceil(units / capacity)) * INTRO_SIZE * 1.8 + 6
+    title_units = sum(1 if unicodedata.east_asian_width(ch) in ('W', 'F') else .55 for ch in title)
+    title_lines = max(1, math.ceil(title_units * CHAPTER_SIZE / max(1,(PAGE_W-M_LEFT-M_RIGHT)*72/25.4)))
+    required = title_lines * CHAPTER_SIZE * 1.3 + 24 + height + 18
+    available = (PAGE_H - M_TOP - M_BOT) * 72 / 25.4
+    top = min(CHAPTER_TOP_LINES, max(0, int((available-required)/max(1,BODY_LINE)))) if intro else CHAPTER_TOP_LINES
+    return top, width, lines
+
+
 def add_chapter_page(doc, title, intro=None, anchor=None):
     """篇章页：章节名居中 + 居中下划线 +（可选）下方居中文本框。占一整页。
     换页由「节」的分页负责，这里不再加 page_break。
     anchor：用于最终页码校验的非打印书签。"""
-    for k in range(CHAPTER_TOP_LINES):
+    top_lines, intro_width, intro_lines = chapter_intro_layout(title, intro)
+    for k in range(top_lines):
         sp = doc.add_paragraph()
         set_para(sp, LEFT, 0, 0, BODY_LINE)
         R(sp, "", size=BODY_SIZE)
@@ -1565,17 +1584,30 @@ def add_chapter_page(doc, title, intro=None, anchor=None):
     if images:
         intro='\n'.join(str(value) for kind,value in chapter_items if kind!='img') or None
     if intro:
-        sp = doc.add_paragraph()
-        set_para(sp, LEFT, 0, 0, BODY_LINE)
-        R(sp, "", size=BODY_SIZE)
-        add_textbox(doc, intro, font=F_CHAPTER_INTRO)
+        # Ordinary paragraphs take their actual height in Word. A guessed inline
+        # textbox height previously pushed the whole introduction to another page.
+        p.paragraph_format.keep_with_next = True
+        for paragraph in doc.paragraphs[-(2 if CHAPTER1_RULE_ON else 1):]:
+            paragraph.paragraph_format.keep_with_next = True
+        padding = max(0, (PAGE_W-M_LEFT-M_RIGHT-intro_width)/2)
+        lines = [line.strip() for line in intro.split('\n') if line.strip()]
+        for index, line in enumerate(lines):
+            ip = doc.add_paragraph()
+            set_para(ip, LEFT, 14 if index == 0 else 0, 6)
+            ip.paragraph_format.line_spacing = 1.8
+            ip.paragraph_format.left_indent = Mm(padding)
+            ip.paragraph_format.right_indent = Mm(padding)
+            ip.paragraph_format.first_line_indent = Pt(0)
+            ip.paragraph_format.keep_together = True
+            ip.paragraph_format.keep_with_next = index < len(lines)-1
+            R(ip, line, cn=F_CHAPTER_INTRO, size=INTRO_SIZE)
     if images:
         from PIL import Image
         import math
         width=(PAGE_W-M_LEFT-M_RIGHT)*.7
         lines=math.ceil(len(intro or '')/max(1,INTRO_BOX_W*10/(INTRO_SIZE*25.4/72)))
         caption_height=sum(math.ceil(len(caption)*CAPTION_SIZE/max(1,width*72/25.4))*CAPTION_SIZE*1.4*25.4/72 for _,caption in images if caption)
-        available=max(5,PAGE_H-M_TOP-M_BOT-caption_height-(CHAPTER_TOP_LINES*BODY_LINE+CHAPTER_SIZE*1.3+20+(BODY_LINE+28+lines*INTRO_SIZE*1.8 if intro else 0))*25.4/72-len(images)*6)
+        available=max(5,PAGE_H-M_TOP-M_BOT-caption_height-(top_lines*BODY_LINE+CHAPTER_SIZE*1.3+20+(BODY_LINE+28+lines*INTRO_SIZE*1.8 if intro else 0))*25.4/72-len(images)*6)
         for path,caption in images:
             with Image.open(path) as image:
                 iw,ih=image.size
@@ -1706,3 +1738,20 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def add_appendix_page(doc, intro=None, anchor=None):
+    """Centered editable appendix divider; the caller owns its themed section."""
+    p = doc.add_paragraph()
+    set_para(p, CENTER, 0, 18)
+    p.paragraph_format.line_spacing = 1.5
+    p.paragraph_format.keep_with_next = bool(intro)
+    R(p, '附录', cn=F_CHAPTER_TITLE, size=VOLUME_TITLE_SIZE)
+    add_anchor(p, anchor)
+    for line in (intro or '').split('\n'):
+        if not line.strip():
+            continue
+        p = doc.add_paragraph()
+        set_para(p, CENTER, 0, 6)
+        p.paragraph_format.line_spacing = 1.8
+        R(p, line, cn=F_CHAPTER_INTRO, size=INTRO_SIZE)

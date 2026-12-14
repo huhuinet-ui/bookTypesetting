@@ -240,21 +240,39 @@ def build_document(data, page_map, pad):
         token = 'zq{:04d}wz'.format(len(anchors))
         anchors.append((token, item['key']))
         articles = item.get('articles', [])
+        divider = item['title'].startswith('附录')
+        if divider:
+            section = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
+            remove_page_number_start(section._sectPr)
+            book.clear_header(section)
+            book.add_volume_background(section)
+            alignment = section._sectPr.find(book.qn('w:vAlign'))
+            if alignment is None:
+                alignment = book.OxmlElement('w:vAlign')
+                section._sectPr.append(alignment)
+            alignment.set(book.qn('w:val'), 'center')
+            book.add_appendix_page(doc, item.get('intro') if articles else None, anchor=token)
         if not articles:
-            add_front_matter(doc, item['title'], item['text'], anchor=token,
-                             show_header=True, pad=pad)
+            closing = add_front_matter(doc, item['title'], item['text'], anchor=None if divider else token,
+                                       show_header=True, pad=pad)
+            if divider:
+                alignment = closing._sectPr.find(book.qn('w:vAlign'))
+                if alignment is not None: alignment.set(book.qn('w:val'), 'top')
             continue
         section = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
         remove_page_number_start(section._sectPr)
         book.setup_header(section, chapter=item['title'], pad=pad)
-        if item.get('intro'):
+        if divider:
+            alignment = section._sectPr.find(book.qn('w:vAlign'))
+            if alignment is not None: alignment.set(book.qn('w:val'), 'top')
+        if item.get('intro') and not divider:
             book.add_front_page(doc,item['title'],item['intro'],anchor=token)
-        else:
+        elif not divider:
             book.add_anchor(doc.add_paragraph(),token)
         for index, article in enumerate(articles):
             article_token='zq{:04d}wz'.format(len(anchors))
             anchors.append((article_token,article['toc_key']))
-            book.build_article(doc,dict(article,appendix_article=item['title'].startswith('附录')),index==0 and not item.get('intro'),
+            book.build_article(doc,dict(article,appendix_article=item['title'].startswith('附录')),index==0 and (divider or not item.get('intro')),
                                recto=page_map.get(article['toc_key'],1)%2==1,anchor=article_token)
 
     for sec in doc.sections:

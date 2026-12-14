@@ -292,7 +292,7 @@ const GROUPS = [
    {k:"subtitleBgColor",l:"小标题底色",t:"color",d:"#FFF2CC"},
  ]},
  { title:"章节页（篇章页）", items:[
-   {k:"chapterStyle",l:"章节页版式",t:"select",d:"版式一：横排居中+铺底色",opts:["版式一：横排居中+铺底色","版式二：白底+线框+竖排标题","版式三：玫瑰线描+竖排引言","版式四：纸飞机线描+竖排引言","版式五：指纹树线描+竖排引言","版式六：脚印线描+竖排引言"]},
+   {k:"chapterStyle",l:"章节页版式",t:"select",d:"版式一：横排居中+铺底色",opts:["版式一：横排居中+铺底色","版式二：白底+线框+竖排标题","版式三：玫瑰线描+竖排引言","版式四：纸飞机线描+竖排引言","版式五：指纹树线描+竖排引言","版式六：脚印线描+竖排引言","版式七：蝴蝶线描+竖排引言"]},
    {k:"volumeNumberSize",l:"卷页·卷序号字号",t:"num",d:22,u:"pt",s:0.5,min:5,max:96},
    {k:"volumeTitleSize",l:"卷页·卷名称字号",t:"num",d:22,u:"pt",s:0.5,min:5,max:96},
    {k:"chapterSize",l:"版式1·章节名字号",t:"num",d:18,u:"pt",s:0.5,min:6,max:40},
@@ -302,15 +302,15 @@ const GROUPS = [
    {k:"chapterRulePt",l:"下划线粗细",t:"num",d:1,u:"pt",s:0.1,min:0,max:5},
    {k:"introSize",l:"版式1·引言字号",t:"num",d:12,u:"pt",s:0.5,min:6,max:30},
    {k:"introBoxW",l:"引言框宽",t:"num",d:8.34,u:"cm",s:0.1,min:1,max:20},
-   {k:"chapterBgFollowTheme",l:"版式三/四/五/六·底色跟随主色",t:"bool",d:true},
-   {k:"chapter4Bg",l:"版式三/四/五/六·自定义底色（关闭跟随后生效）",t:"color",d:"#DFE9C9"},
+   {k:"chapterBgFollowTheme",l:"版式三/四/五/六/七·底色跟随主色",t:"bool",d:true},
+   {k:"chapter4Bg",l:"版式三/四/五/六/七·自定义底色（关闭跟随后生效）",t:"color",d:"#DFE9C9"},
    {k:"chapter2Inset",l:"版式二·边框内缩",t:"num",d:13,u:"mm",s:0.5,min:0,max:40},
    {k:"chapter2Top",l:"版式二·标题距顶",t:"num",d:40,u:"%",s:1,min:5,max:90},
    {k:"chapter2TitleSize",l:"版式2·标题字号",t:"num",d:18,u:"pt",s:0.5,min:5,max:96},
    {k:"chapterTextColor",l:"版式3/4/5/6·文字与下划线颜色",t:"color",d:"#20251c"},
-   {k:"chapter4NumberSize",l:"版式3/6·章节序号字号",t:"num",d:21,u:"pt",s:0.5,min:5,max:96},
-   {k:"chapter4TitleSize",l:"版式3/6·标题字号",t:"num",d:21.6,u:"pt",s:0.5,min:5,max:96},
-   {k:"chapter4IntroSize",l:"版式3/6·引言字号",t:"num",d:12,u:"pt",s:0.5,min:5,max:96},
+   {k:"chapter4NumberSize",l:"版式3/6/7·章节序号字号",t:"num",d:21,u:"pt",s:0.5,min:5,max:96},
+   {k:"chapter4TitleSize",l:"版式3/6/7·标题字号",t:"num",d:21.6,u:"pt",s:0.5,min:5,max:96},
+   {k:"chapter4IntroSize",l:"版式3/6/7·引言字号",t:"num",d:12,u:"pt",s:0.5,min:5,max:96},
    {k:"chapter5NumberSize",l:"版式4/5·章节序号字号",t:"num",d:21,u:"pt",s:0.5,min:5,max:96},
    {k:"chapter5TitleSize",l:"版式4/5·标题字号",t:"num",d:21,u:"pt",s:0.5,min:5,max:96},
    {k:"chapter5IntroSize",l:"版式4/5·引言字号",t:"num",d:10,u:"pt",s:0.5,min:5,max:96},
@@ -547,6 +547,7 @@ function titlePageTextColor(){
 function isIllustratedToc(){return String(P.tocStyle||"").startsWith("版式三");}
 function isVerticalToc(){return String(P.tocStyle||"").startsWith("版式四");}
 function isReferenceToc(){ return String(P.tocStyle||"").startsWith("版式二"); }
+function isButterflyChap(){ return String(P.chapterStyle||"").includes("蝴蝶"); }
 function isFootprintChap(){ return String(P.chapterStyle||"").includes("脚印"); }
 function isChap6(){ return String(P.chapterStyle||"").includes("指纹树"); }
 function isChap5(){ return String(P.chapterStyle||"").includes("纸飞机"); }
@@ -759,16 +760,17 @@ function parseBook(srcText){
     if(appendixHeading)s=appendixHeading[1]+' '+appendixHeading[2].replace(/^附[\s　]*[录錄]/,'附录');
     s=s.replace(/^#{2,4}\s+((?:后记|跋)(?:[\s:：、—–-].*)?)$/,'# $1');
     if(!s){ i++; continue; }
-    const appendix=/^(#{1,4})\s+((?:附录|致谢).*)$/.exec(s);
+    const appendix=/^(#{1,4})\s+((?:附录|致谢|彩蛋(?:篇)?(?=[\s|｜:：、—–-]|$)).*)$/.exec(s);
     if(appendix){
       const body=[],level=appendix[1].length;i++;
       while(i<n){
         const line=raw[i].trim(),heading=/^(#{1,6})(?:\s|$)/.exec(line);
-        if(heading && (heading[1].length<=level || /^#{1,4}\s+(?:后记|跋)(?:[\s:：、—–-]|$)/.test(line) || /^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))/.test(line)))break;
+        if(heading && (heading[1].length<=level || /^#{1,4}\s+(?:后记|跋|彩蛋篇|彩蛋)(?:[\s|｜:：、—–-]|$)/.test(line) || /^#{1,4}\s+(?:致谢|附录(?:[一二三四五六七八九十百零〇两0-9A-Za-z\s:：、]|$))/.test(line)))break;
         body.push(line);i++;
       }
       endmatter_order.push({kind:'appendix',index:appendices.length});
-      appendices.push(parseAppendix(appendix[2].trim(),body));continue;
+      const title=appendix[2].trim();
+      appendices.push(/^彩蛋/.test(title)?{title,text:body.join('\n').trim(),intro:'',articles:[],presentation:'afterword'}:parseAppendix(title,body));continue;
     }
     if(s.startsWith("# ") && !s.startsWith("##")){
       const kind = s.replace(/^#+\s*/,"").trim();
@@ -1011,6 +1013,9 @@ function buildCSS(){
 .number-list-row { display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.6em;margin:0 0 ${P.listAfter}pt;text-indent:0;text-align:left;line-height:${P.bodyLine}pt;break-inside:avoid; }
 .number-list-label { min-width:${Math.max(.5,P.listIndent-.6)}em; }
 .volume-page { text-align:center; padding-top:${Math.max(0,P.pageH*.30-P.mTop)}mm; }
+.appendix-page { padding-top:0; min-height:${Math.max(1,P.pageH-P.mTop-P.mBot-2)}mm; display:flex; flex-direction:column; align-items:center; justify-content:center; break-inside:avoid; }
+.appendix-heading { font-family:${fontStack(P.fChapterTitle)}; font-size:${P.volumeTitleSize}pt; line-height:1.5; text-align:center; }
+.appendix-intro { font-family:${fontStack(P.fChapterIntro)}; font-size:${P.introSize}pt; line-height:1.8; margin:18pt auto 0; max-width:85%; text-align:center; overflow-wrap:anywhere; }
 .volume-number { font-family:${fontStack(P.fChapterNumber)}; font-size:${P.volumeNumberSize}pt; line-height:1.5; margin-bottom:18pt; }
 .volume-name { font-family:${fontStack(P.fChapterTitle)}; font-size:${P.volumeTitleSize}pt; line-height:1.5; overflow-wrap:anywhere; }
 .chapter-page { text-align:center; }
@@ -1409,9 +1414,9 @@ function renderBook(){
     if(ch.title != null){
       const br = firstInBody ? "" : startsVolume ? " break-page" : " break-right";
       let cp;
-      if(isChap4() || isChap5() || isChap6() || isFootprintChap()){
+      if(isChap4() || isChap5() || isChap6() || isFootprintChap() || isButterflyChap()){
         const {number,title}=splitChapterHeading(ch.title);
-        cp=`<div class="chapter-page chap4${br}" data-toc-key="c${chapterIdx}_0"><div class="chap4-layout">${number?`<div class="chap4-number">${esc(number)}</div>`:""}<div class="chap4-heading"><div class="chap4-title">${esc(title)}</div></div><div class="chap4-rose">${isFootprintChap()?footprintSVG():isChap6()?chap6TreeSVG():isChap5()?chap5PlaneSVG():chap4RoseSVG()}</div>${ch.intro?`<div class="chap4-intro">${captionNoOrphans(ch.intro)}</div>`:""}</div></div>`;
+        cp=`<div class="chapter-page chap4${br}" data-toc-key="c${chapterIdx}_0"><div class="chap4-layout">${number?`<div class="chap4-number">${esc(number)}</div>`:""}<div class="chap4-heading"><div class="chap4-title">${esc(title)}</div></div><div class="chap4-rose">${isButterflyChap()?butterflySVG():isFootprintChap()?footprintSVG():isChap6()?chap6TreeSVG():isChap5()?chap5PlaneSVG():chap4RoseSVG()}</div>${ch.intro?`<div class="chap4-intro">${captionNoOrphans(ch.intro)}</div>`:""}</div></div>`;
       } else if(isChap2()){
         cp = `<div class="chapter-page chap2${br}" data-toc-key="c${chapterIdx}_0"><div class="chap2-title">${esc(ch.title)}</div></div>`;
       } else {
@@ -1443,15 +1448,16 @@ function renderBook(){
   }
   out.push(`</div>`);
   endmatterEntries(d).forEach(item=>{
-    const articles=item.articles||[];
+    const articles=item.articles||[],divider=item.title.startsWith('附录');
+    if(divider)out.push(`<div class="volume-page appendix-page break-page" data-toc-key="${item.key}"><div class="appendix-heading">附录</div>${articles.length&&item.intro?`<div class="appendix-intro">${esc(item.intro).replace(/\n/g,'<br>')}</div>`:''}</div>`);
     if(!articles.length){
-      out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.text,item.key==='afterword'||item.title.startsWith('致谢')?'afterword':'appendix',item.key)}</div>`);
+      out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.text,item.key==='afterword'||item.presentation==='afterword'||item.title.startsWith('致谢')?'afterword':'appendix',divider?item.key+'_text':item.key)}</div>`);
     }else{
-      if(item.intro)out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.intro,'appendix',item.key)}</div>`);
+      if(item.intro&&!divider)out.push(`<div class="front-wrap break-page">${renderFront(item.title,item.intro,'appendix',item.key)}</div>`);
       articles.forEach((article,ai)=>{
         article._chapter=item.title;
         article._appendixArticle=item.title.startsWith('附录');
-        out.push(`<div class="awrap break-page"${ai===0&&!item.intro?` data-toc-key="${item.key}"`:''}>${renderArticle(article,item.key+'_article'+ai)}</div>`);
+        out.push(`<div class="awrap break-page"${ai===0&&!item.intro&&!divider?` data-toc-key="${item.key}"`:''}>${renderArticle(article,item.key+'_article'+ai)}</div>`);
       });
     }
   });
@@ -1658,7 +1664,7 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
   if(pg.querySelector(".volume-page")) sheet.style.background=hexColor(P.bookColor);
   const isChapter = pg.querySelector(".chapter-page");
   if(isChapter){
-    if(isChap4() || isChap5() || isChap6() || isFootprintChap()){
+    if(isChap4() || isChap5() || isChap6() || isFootprintChap() || isButterflyChap()){
       sheet.style.background=hexColor(P.chapterBgFollowTheme!==false ? P.bookColor : (P.chapter4Bg||"#DFE9C9"));
       const layout=pg.querySelector(".chap4-layout");
       if(layout){
@@ -1728,6 +1734,19 @@ function chap5PlaneSVG(){
   </svg>`;
 }
 // Original vector rose for the quiet chapter divider.
+function butterflySVG(){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" width="100%" height="100%" fill="none" stroke="#303b29" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(60 76) rotate(-12)">
+      <path d="M-3 -8 C-17 -37 -47 -55 -49 -29 C-51 -8 -30 5 -5 8 C-31 5 -46 20 -34 38 C-24 51 -8 30 -2 14"/>
+      <path d="M3 -8 C17 -37 47 -55 49 -29 C51 -8 30 5 5 8 C31 5 46 20 34 38 C24 51 8 30 2 14"/>
+      <path d="M-3 -4 C-16 -21 -30 -35 -40 -33 M-4 4 C-20 -1 -34 -10 -41 -23 M-4 12 C-18 15 -26 23 -29 32 M-3 16 C-10 24 -15 32 -19 34"/>
+      <path d="M3 -4 C16 -21 30 -35 40 -33 M4 4 C20 -1 34 -10 41 -23 M4 12 C18 15 26 23 29 32 M3 16 C10 24 15 32 19 34"/>
+      <path d="M0 -11 C-5 -9 -4 8 -2 20 Q0 29 2 20 C4 8 5 -9 0 -11 Z M-1 -11 C-3 -21 -10 -24 -12 -21 M1 -11 C3 -21 10 -24 12 -21"/>
+      <ellipse cx="-29" cy="-17" rx="4" ry="7" transform="rotate(-35 -29 -17)"/>
+      <ellipse cx="29" cy="-17" rx="4" ry="7" transform="rotate(35 29 -17)"/>
+    </g>
+  </svg>`;
+}
 function footprintSVG(){
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 109 181 211" width="100%" height="100%" fill="none" stroke="#20251c" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M101 251 C94 236 85 218 90 201 C94 184 111 176 129 176 C145 176 154 183 154 195 C154 207 145 218 136 223"/>
