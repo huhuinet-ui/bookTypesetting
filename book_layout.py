@@ -570,7 +570,8 @@ def add_print_margin(sec):
         return
     w, h = PAGE_W + 2*page_inset(), PAGE_H + 2*page_inset()
     strips = ((0,0,w,m),(0,h-m,w,m),(0,0,m,h),(w-m,0,m,h))
-    for hdr in (sec.header, sec.even_page_header):
+    headers=(sec.header,sec.even_page_header)+((sec.first_page_header,) if sec.different_first_page_header_footer else ())
+    for hdr in headers:
         for index, (x,y,width,height) in enumerate(strips):
             _crop_rect(hdr.paragraphs[0], x*72/25.4, y*72/25.4, width*72/25.4, height*72/25.4, 'FFFFFF', 'margin'+str(index))
 
@@ -590,7 +591,8 @@ def add_crop_marks(sec):
             lines.append((x, H-margin if bottom else 0, x, H if bottom else margin))
     M = 72 / 25.4   # 毫米 → 磅
     idx = 0
-    for hdr in (sec.header, sec.even_page_header):
+    headers=(sec.header,sec.even_page_header)+((sec.first_page_header,) if sec.different_first_page_header_footer else ())
+    for hdr in headers:
         p = hdr.paragraphs[0]
         for (x1, y1, x2, y2) in lines:
             if abs(y2 - y1) < 1e-6:   # 横线

@@ -1412,7 +1412,7 @@ function renderBook(){
     }
     bodyVolume=ch.volume;
     if(ch.title != null){
-      const br = firstInBody ? "" : startsVolume ? " break-page" : " break-right";
+      const br = firstInBody ? "" : " break-right";
       let cp;
       if(isChap4() || isChap5() || isChap6() || isFootprintChap() || isButterflyChap()){
         const {number,title}=splitChapterHeading(ch.title);
@@ -1649,12 +1649,18 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
   if(pg.querySelector('.title-page') && P.titlePageBgFollowTheme!==false)sheet.style.background=hexColor(P.bookColor);
   if(isIllustratedToc() && pg.querySelector(".toc-illustrated")){
     sheet.style.background="#faf8f2";
+    // Both columns have the same width; move only the continued TOC content,
+    // using its local page index so a preceding cover cannot reverse the pattern.
+    const tocContent=pg.querySelector('.toc-illustrated'), tocGeometry=illustratedTocGeometry();
+    tocContent.style.transform=tocIndex%2===1 ? `translateX(${tocGeometry.right-tocGeometry.left}mm)` : '';
     if(tocIndex % 2 === 0){
       const art=document.createElement("div");art.className="toc-illustrated-art";
       art.innerHTML=tocIllustrationSVG();sheet.appendChild(art);
     }
-    const heading=document.createElement("div");heading.className="toc-illustrated-heading";
-    heading.textContent=P.tocTitle;sheet.appendChild(heading);
+    if(tocIndex===0){
+      const heading=document.createElement("div");heading.className="toc-illustrated-heading";
+      heading.textContent=P.tocTitle;sheet.appendChild(heading);
+    }
   }
   if(isReferenceToc() && pg.querySelector(".toc-reference")){
     const frame=document.createElement("div");

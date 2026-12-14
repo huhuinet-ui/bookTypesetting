@@ -149,7 +149,7 @@ def build_body(doc, chapters, first_sec, pad=None, page_map=None, anchors=None):
             if ci == 0 and not starts_volume:
                 page_sec = first_sec
             else:
-                page_sec = book.add_book_section(doc, WD_SECTION.NEW_PAGE if starts_volume else WD_SECTION.ODD_PAGE)   # 首章紧接卷页，其余章节右页开始
+                page_sec = book.add_book_section(doc, WD_SECTION.ODD_PAGE)   # 所有章节右页开始，卷页后按需补空白偶数页
                 remove_page_number_start(page_sec._sectPr)
             book.clear_header(page_sec)                      # 暗码：篇章页不显示页码
             book.add_page_background(page_sec, str(book.BOOK_COLOR))   # 篇章页整页底色（用书籍主色调）

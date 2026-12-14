@@ -1,4 +1,4 @@
-"""Native, editable right-column TOC with repeated tree-ring/leaf line art."""
+"""Native, editable mirrored TOC with alternating tree-ring/leaf line art."""
 import html
 
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -37,7 +37,7 @@ def add_illustrated_header(section, book, title, title_size):
         'm135,720 c144,690,156,686,168,682 c162,710,147,717,135,720 x e',
     ]
     position = 'position:absolute;mso-position-horizontal-relative:page;mso-position-vertical-relative:page;'
-    for index, header in enumerate((section.header, section.even_page_header)):
+    for index, header in enumerate((section.header, section.even_page_header, section.first_page_header)):
         header.is_linked_to_previous = False
         ident = 'toc3_' + str(index)
         leaf_xml = ''.join('<v:shape style="position:absolute;width:420;height:900" coordsize="420,900" '
@@ -59,9 +59,13 @@ def add_illustrated_header(section, book, title, title_size):
             font=html.escape(book.F_TITLE, quote=True), size=round(title_size*2), title=html.escape(title))
         pict = parse_xml(xml)
         if index == 1:
-            # Even pages within the TOC retain paper color and title, without art.
+            # Even pages retain paper color, without art.
             for group in list(pict.iter('{urn:schemas-microsoft-com:vml}group')):
                 group.getparent().remove(group)
+        if index != 2:
+            for rect in list(pict.iter('{urn:schemas-microsoft-com:vml}rect')):
+                if rect.get('id','').endswith('_title'):
+                    rect.getparent().remove(rect)
         header.paragraphs[0].add_run()._r.append(pict)
 
 
@@ -71,7 +75,9 @@ def install_illustrated_toc(full, params):
     def build_toc(doc, chapters, page_map, pad=None, preface_title=None, afterword=None, appendices=None, endmatter_order=None, endmatter_articles=None):
         section = doc.sections[-1]
         doc.settings.odd_and_even_pages_header_footer = True
-        section.different_first_page_header_footer = False
+        if doc.settings.element.find(qn('w:mirrorMargins')) is None:
+            doc.settings.element.append(OxmlElement('w:mirrorMargins'))
+        section.different_first_page_header_footer = True
         # Count from the first TOC page, independently of cover/preface length.
         page_number = section._sectPr.find(qn('w:pgNumType'))
         if page_number is None:
@@ -88,15 +94,15 @@ def install_illustrated_toc(full, params):
         column_margin = safe_right + shift_left - extra_width
         section.top_margin = Mm(book.page_inset() + max(book.PAGE_H*.26, book.M_TOP))
         section.bottom_margin = Mm(book.page_inset() + max(book.PAGE_H*.10, book.M_BOT))
-        section.left_margin = Mm(book.page_inset() + column_margin)
+        section.left_margin = Mm(book.page_inset() + book.PAGE_W*.49 - shift_left)
         section.right_margin = Mm(book.page_inset() + column_margin)
         add_illustrated_header(section, book, full.TOC_TITLE, params.get('tocTitleSize', 12))
         text_width = book.PAGE_W*.51 - safe_right + extra_width
         chapter_size = float(params.get('chapterTocSize', 9.5))
         article_size = float(params.get('tocEntrySize', 8))
         digits = max(1, int(pad if pad is not None else params.get('pad', 3)))
-        # Equal margins neutralize the document-wide mirrored margins on verso pages.
-        # The table itself reserves the illustration area on every TOC page.
+        # Mirrored margins put the content on the right on illustrated odd pages,
+        # and on the left on the background-only even pages, at the same width.
         table = doc.add_table(rows=0, cols=2)
         table.autofit = False
         number_width = max(18, digits * 5) + 8
@@ -109,7 +115,7 @@ def install_illustrated_toc(full, params):
         table_width.set(qn('w:type'), 'dxa')
         table_width.set(qn('w:w'), str(round(content_width*20)))
         indent = OxmlElement('w:tblInd')
-        indent.set(qn('w:w'), str(round((book.PAGE_W*.49-column_margin-shift_left)*72/25.4*20)))
+        indent.set(qn('w:w'), '0')
         indent.set(qn('w:type'), 'dxa')
         props.append(indent)
         borders = OxmlElement('w:tblBorders')
@@ -184,13 +190,14 @@ def install_illustrated_toc(full, params):
     original_body = full.build_body
 
     def body_with_margins(doc, chapters, first_sec, *args, **kwargs):
+        first_sec.different_first_page_header_footer = False
         first_sec.top_margin = Mm(book.M_TOP+book.page_inset())
         first_sec.bottom_margin = Mm(book.M_BOT+book.page_inset())
         first_sec.left_margin = Mm(book.M_LEFT+book.page_inset())
         first_sec.right_margin = Mm(book.M_RIGHT+book.page_inset())
         # TOC artwork belongs only to its section, including when a body section
         # initially inherits the TOC's header references.
-        for header in (first_sec.header, first_sec.even_page_header):
+        for header in (first_sec.header, first_sec.even_page_header, first_sec.first_page_header):
             header.is_linked_to_previous = False
             for paragraph in header.paragraphs:
                 paragraph.clear()
