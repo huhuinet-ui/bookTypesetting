@@ -964,6 +964,8 @@ function buildCSS(){
 .toc-illustrated-article { font-size:${P.tocEntrySize}pt; }
 .toc-illustrated-heading { position:absolute; top:${toc3.titleTop}mm; right:${printInset()+Math.max(10,Number(P.mRight))}mm; writing-mode:vertical-rl; text-orientation:upright; font-family:${fontStack(P.fTitle)}; font-size:${P.tocTitleSize}pt; letter-spacing:6pt; line-height:1.3; color:#59604f; }
 .toc-illustrated-art { position:absolute; left:${toc3.artLeft}mm; top:${toc3.artTop}mm; width:${toc3.artWidth}mm; height:${toc3.artHeight}mm; pointer-events:none; }
+@page title-reverse { size:${W}mm ${H}mm; margin:0; }
+.title-page-reverse { page:title-reverse; break-before:page; min-height:1px; }
 .title-page .mark { color:inherit; }
 .title-page { color:${titlePageTextColor()}; padding-top:${Math.max(0,P.titlePageTopLines)*P.bodyLine}pt; text-align:center; font-family:${fontStack(P.fTitle)}; }
 .title-page-name { font-size:${P.titlePageSize}pt; line-height:1.5; margin:0 0 24pt; overflow-wrap:anywhere; }
@@ -1373,6 +1375,7 @@ function renderBook(){
     const titleText=P.titlePageText || (P.titlePageFromSource?d.titlePageText:"");
     out.push(`<div class="title-page"><div class="title-page-name">${esc(P.titlePageTitle || (P.titlePageFromSource && d.titlePageTitle) || BOOK_NAME)}</div>${P.titlePageAuthor?`<div class="title-page-author">${esc(P.titlePageAuthor)}</div>`:""}${titleText?`<div class="title-page-text">${renderTitlePageText(titleText)}</div>`:""}</div>`);
     firstEl=false;
+    out.push('<div class="title-page-reverse" aria-hidden="true"></div>');
   }
   if(d.preface != null){
     out.push(`<div class="front-wrap${firstEl?"":" break-page"}">` + renderFront(d.prefaceTitle, d.preface, "preface") + `</div>`);
@@ -1647,6 +1650,7 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
   if(P.cropMarks) addCropMarks(sheet);
   const isRight = pageIsRight(pg);
   if(pg.querySelector('.title-page') && P.titlePageBgFollowTheme!==false)sheet.style.background=hexColor(P.bookColor);
+  if(pg.querySelector('.title-page-reverse'))sheet.style.background=hexColor(P.bookColor);
   if(isIllustratedToc() && pg.querySelector(".toc-illustrated")){
     sheet.style.background="#faf8f2";
     // Both columns have the same width; move only the continued TOC content,

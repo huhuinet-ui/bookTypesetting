@@ -215,6 +215,15 @@ def build_document(data, page_map, pad):
                             TITLE_PAGE_AUTHOR, TITLE_PAGE_SIZE,
                             TITLE_PAGE_TEXT or ((data.get("title_page") or "") if TITLE_PAGE_FROM_SOURCE else ""),
                             background_follows_theme=TITLE_PAGE_BG_FOLLOW_THEME)
+        # Reserve the reverse of the title leaf; it is front matter, not body page 1.
+        reverse = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
+        remove_page_number_start(reverse._sectPr)
+        book.clear_header(reverse)
+        TITLE_PAGE_BACKGROUND(reverse, str(book.BOOK_COLOR))
+        blank = doc.add_paragraph()
+        blank.paragraph_format.space_before = book.Pt(0)
+        blank.paragraph_format.space_after = book.Pt(0)
+        blank.paragraph_format.line_spacing = book.Pt(1)
         sec1 = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
         remove_page_number_start(sec1._sectPr)
         book.clear_header(sec1)
