@@ -608,7 +608,7 @@ function normalizeBodyBold(lines){
   let marked=false;
   return lines.map(s=>{
     if(!s || s==="{{" || s==="}}")return s;
-    if(s.startsWith("#") || IMG_RE.test(s) || MD_IMG_RE.test(s) || CAP_RE.test(s)){marked=false;return s;}
+    if(s.startsWith("#") || s.startsWith(">") || IMG_RE.test(s) || MD_IMG_RE.test(s) || CAP_RE.test(s)){marked=false;return s;}
     const before=marked;
     if((s.match(/\*\*/g)||[]).length%2)marked=!marked;
     return (before?"**":"")+s+(marked?"**":"");
@@ -650,6 +650,19 @@ function manuscriptListItem(line){
   const bullet=/^(?:[-+*]\s+|[·•●▪‣]\s*)(\S.*)$/.exec(text);
   return bullet?['li',bullet[1]]:null;
 }
+function readMarkdownQuote(lines,start){
+  if(!/^> ?(.*)$/.test(lines[start]))return null;
+  const values=[];let next=start;
+  while(next<lines.length){
+    const match=/^> ?(.*)$/.exec(lines[next]);
+    if(!match)break;
+    next++;
+    if(!match[1].trim())break;
+    const following=next<lines.length?/^> ?(.*)$/.exec(lines[next]):null;
+    values.push(following && following[1].trim()?match[1].replace(/\\$/,''):match[1]);
+  }
+  return {text:values.join('\n'),next};
+}
 function classify(lines, poem){
   if(poem) return classifyPoem(lines);
   const ls = normalizeBodyBold(lines.map(cleanLine));
@@ -664,6 +677,8 @@ function classify(lines, poem){
   };
   while(k < m){
     const s = ls[k];
+    const quote=readMarkdownQuote(ls,k);
+    if(quote){if(quote.text)items.push(['quote',quote.text]);k=quote.next;continue;}
     const table=readMarkdownTable(ls,k);
     if(table){items.push(['table',table.value]);k=table.next;continue;}
     const listed=manuscriptListItem(s);if(listed){items.push(listed);k++;continue;}
@@ -712,6 +727,8 @@ function classifyPoem(lines){
   const items = []; const m = ls.length; let k = 0;
   while(k < m){
     const s = ls[k];
+    const quote=readMarkdownQuote(ls,k);
+    if(quote){if(quote.text)items.push(['quote',quote.text]);k=quote.next;continue;}
     if(!s){ k++; while(k<m && !ls[k]) k++; if(items.length && k<m && items[items.length-1][0]==="poem" && !SUB_RE.test(ls[k])) items.push(["stanza",null]); continue; }
     const secondary=/^######(?!#)\s*(.+)$/.exec(s);
     if(secondary){items.push(['h2',secondary[1].trim()]);k++;continue;}
@@ -950,22 +967,29 @@ function buildCSS(){
 @page toc-reference { margin:${(P.pageH+2*printInset())*.185}mm ${(P.pageW+2*printInset())*(484.724-389.7)/484.724}mm ${(P.pageH+2*printInset())*.15}mm ${(P.pageW+2*printInset())*107.7/484.724}mm; }
 @page toc-reference:left { margin:${(P.pageH+2*printInset())*.185}mm ${(P.pageW+2*printInset())*(484.724-389.7)/484.724}mm ${(P.pageH+2*printInset())*.15}mm ${(P.pageW+2*printInset())*107.7/484.724}mm; }
 @page toc-reference:right { margin:${(P.pageH+2*printInset())*.185}mm ${(P.pageW+2*printInset())*(484.724-389.7)/484.724}mm ${(P.pageH+2*printInset())*.15}mm ${(P.pageW+2*printInset())*107.7/484.724}mm; }
-@page toc-vertical { size:${W}mm ${H}mm; margin:${printInset()+40}mm ${printInset()+16}mm ${printInset()+20}mm; }
-@page toc-vertical:left { margin:${printInset()+40}mm ${printInset()+16}mm ${printInset()+20}mm; }
-@page toc-vertical:right { margin:${printInset()+40}mm ${printInset()+16}mm ${printInset()+20}mm; }
+@page toc-vertical { size:${W}mm ${H}mm; margin:${printInset()+P.pageH*.18}mm ${printInset()+P.pageW*.07}mm ${printInset()+P.pageH*.05}mm ${printInset()+P.pageW*.17}mm; }
+@page toc-vertical:left { margin:${printInset()+P.pageH*.18}mm ${printInset()+P.pageW*.07}mm ${printInset()+P.pageH*.05}mm ${printInset()+P.pageW*.17}mm; }
+@page toc-vertical:right { margin:${printInset()+P.pageH*.18}mm ${printInset()+P.pageW*.07}mm ${printInset()+P.pageH*.05}mm ${printInset()+P.pageW*.17}mm; }
 .toc-vertical-wrap { page:toc-vertical; }
+@page toc-vertical-cover { size:${W}mm ${H}mm;margin:0; }
+.toc-vertical-cover { page:toc-vertical-cover;break-after:page;position:relative;width:${W}mm;height:${H}mm; }
+.toc-vertical-badge { position:absolute;left:${printInset()+P.pageW*.77}mm;top:${printInset()+P.pageH*.20}mm;background:${hexColor(P.bookColor)};color:white;writing-mode:vertical-rl;text-orientation:upright;padding:3pt 1pt;font-family:${fontStack(P.fTitle)};font-size:${P.tocTitleSize}pt;line-height:1.25; }
+.toc-vertical-badge:before { content:"";position:absolute;left:0;right:0;top:-5pt;height:2pt;background:${hexColor(P.bookColor)};border-radius:2pt; }
+.toc-vertical-afterword { font-size:${P.tocEntrySize}pt;font-family:${fontStack(P.fBody)};margin:12mm 0 0 ${P.pageW*.28}mm;break-inside:avoid; }
+.toc-vertical-chapter:nth-of-type(odd) { min-height:${P.pageH*.40}mm; }
  .toc-vertical-chapter { break-inside:avoid; }
 .toc-vertical-chapter-newpage { break-before:page; }
-.toc-vertical-chapter-shift { margin-left:6mm; }
-.toc-vertical-block { display:table; width:100%; table-layout:fixed; margin-bottom:18pt; break-inside:avoid; }
+.toc-vertical-chapter-shift { margin-left:${P.pageW*.13}mm; }
+.toc-vertical-chapter-shift .toc-vertical-block { width:calc(100% - ${P.pageW*.13}mm); }
+.toc-vertical-block { display:table; width:100%; table-layout:fixed; margin-bottom:0; break-inside:avoid; }
 .toc-vertical-label, .toc-vertical-seq { break-inside:avoid; }
 .toc-vertical-label, .toc-vertical-seq, .toc-vertical-gap, .toc-vertical-entries { display:table-cell; vertical-align:top; padding:0; }
-.toc-vertical-label, .toc-vertical-seq { width:7mm; text-align:center; font-family:${fontStack(P.fChapterTitle)}; font-size:${P.chapterTocSize}pt; line-height:${P.chapterTocSize*1.4}pt; white-space:pre-line; }
+.toc-vertical-label, .toc-vertical-seq { width:${P.pageW*.04}mm; text-align:center; font-family:${fontStack(P.fChapterTitle)}; font-size:${P.chapterTocSize}pt; line-height:${P.chapterTocSize*1.4}pt; white-space:pre-line; }
 .toc-vertical-label { padding-top:5mm; }
 .toc-vertical-entries { padding-top:10mm; }
 .toc-vertical-seq { color:#777080; }
-.toc-vertical-gap { width:10mm; }
-.toc-vertical-entry { font-family:${fontStack(P.fBody)}; font-size:${P.tocEntrySize}pt; line-height:${P.tocEntrySize*1.8}pt; margin:0 0 ${P.tocEntrySize*.8}pt; overflow-wrap:anywhere; break-inside:avoid; }
+.toc-vertical-gap { width:${P.pageW*.10}mm; }
+.toc-vertical-entry { font-family:${fontStack(P.fBody)}; font-size:${P.tocEntrySize}pt; line-height:${P.tocEntrySize*1.5}pt; margin:0 0 ${P.tocEntrySize*.55}pt; overflow-wrap:anywhere; break-inside:avoid; }
 .toc-vertical-entry .toc-num { font-family:"Times New Roman",serif; white-space:nowrap; }
 .toc-vertical-volume { font-family:${fontStack(P.fChapterTitle)}; font-size:${P.chapterTocSize+2}pt; margin-bottom:18pt; break-after:avoid; }
 .toc-reference-wrap { page:toc-reference; }
@@ -999,6 +1023,7 @@ function buildCSS(){
 .body,.article,.chapter-page,.front-page,.toc { font-family: ${fontStack(P.fBody)}; font-size: ${P.bodySize}pt; color:#000; }
 .para { text-align:justify; margin:0 0 ${P.bodyAfter}pt 0; line-height:${P.bodyLine}pt; text-indent:${P.bodyIndent}em; ${widow} ${keep} }
 .appendix-article .para { orphans:3;widows:3; }
+.manuscript-quote { margin:0 0 ${P.bodyAfter}pt ${Math.max(0,P.bodySize*2-5.5)}pt;padding:0 0 0 4pt;border-left:1.5pt solid #e7e6e6;text-align:left;text-align-last:left;text-indent:0;font-family:${fontStack(P.fBody)};font-size:${P.bodySize}pt;line-height:${P.bodyLine}pt;widows:2;orphans:2; }
 .body-alt { font-family:${fontStack(P.fBodyAlt)}; }
 .body-italic { font-style:italic; }
 .mark { color: ${markColor}; font-weight:${P.markMode==="保留加粗"?"bold":"normal"}; }
@@ -1198,6 +1223,7 @@ function renderItems(items){
     }
     if(listOpen){out.push('</ul>');listOpen=false;}
     if(kind==="table") out.push(renderMarkdownTable(val));
+    else if(kind==="quote")out.push(`<blockquote class="manuscript-quote">${renderInline(val)}</blockquote>`);
     else if(kind==="list")out.push(`<div class="number-list-row"><span class="number-list-label">${val.type==='number'?esc(val.number)+'.':'•'}</span><span>${renderInline(val.text)}</span></div>`);
     else if(kind==="img") out.push(renderImage(val.path, val.caption));
     else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
@@ -1220,7 +1246,8 @@ function renderPoems(items){
       if(!first) out.push(`<div class="poem-spacer" style="height:${P.poemTopLines*P.bodyLine}pt"></div>`);
       out.push(`<div class="poem-title${first?"":" break-page"}">${esc(val)}</div>`);
       first = false;
-    } else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
+    } else if(kind==="quote")out.push(`<blockquote class="manuscript-quote">${renderInline(val)}</blockquote>`);
+    else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
     else if(kind==="meta") out.push(`<div class="poem-meta">${renderInline(val)}</div>`);
     else if(kind==="poem") out.push(`<div class="poem-line">${renderInline(val)}</div>`);
     else if(kind==="stanza") out.push(`<div class="poem-stanza"></div>`);
@@ -1293,11 +1320,12 @@ function renderEndmatterToc(label,key,index=0,articles=[]){
   const number=`<span class="toc-num" data-toc-ref="${key}" data-toc-pad="${digits}">${'0'.repeat(digits)}</span>`;
   if(isIllustratedToc())return `<div class="toc-illustrated-row toc-illustrated-chapter" style="--toc-indent:0pt"><span class="toc-illustrated-text">${title}</span>${number}</div>`;
   if(isReferenceToc())return `<div class="toc-section-title" style="display:flex;justify-content:space-between;break-after:auto;padding-right:${Math.max(0,Math.min(20,Number(P.toc2PageShiftLeft ?? 8)))}mm"><span>${title}</span>${number}</div>`;
+  if(isVerticalToc() && (key==='afterword'||/^致谢/.test(label)))return `<div class="toc-vertical-afterword">${title} / ${number}</div>`;
   if(isVerticalToc())return `<section class="toc-vertical-chapter${index>0 && index%2===0?' toc-vertical-chapter-newpage':''}${index%2?' toc-vertical-chapter-shift':''}"><div class="toc-vertical-block"><div class="toc-vertical-label">${esc(Array.from(label).join('\n'))}</div><div class="toc-vertical-seq"></div><div class="toc-vertical-gap"></div><div class="toc-vertical-entries"><div class="toc-vertical-entry" style="padding-top:5mm;text-align:right">${number}</div>${articles.map((article,ai)=>`<div class="toc-vertical-entry">${esc(article.title)} / <span class="toc-num" data-toc-ref="${key}_article${ai}" data-toc-pad="${digits}">${'0'.repeat(digits)}</span></div>`).join('')}</div></div></section>`;
   return renderTocEntry(label,key,P.chapterTocSize,P.chapterTocBold,0);
 }
 function renderVerticalToc(data){
-  let html='<div class="toc toc-vertical">',lastVolume=null;
+  let html=`<div class="toc-vertical-cover"><div class="toc-vertical-badge">${esc(P.tocTitle)}</div></div><div class="toc toc-vertical">`,lastVolume=null;
   const digits=Math.max(1,Number(P.pad)||1);
   data.chapters.forEach((ch,ci)=>{
     html+=`<section class="toc-vertical-chapter${ci>0 && ci%2===0?' toc-vertical-chapter-newpage':''}${ci%2===1?' toc-vertical-chapter-shift':''}">`;
@@ -1305,7 +1333,7 @@ function renderVerticalToc(data){
     lastVolume=ch.volume;
     const match=(ch.title||'').match(/^(第[一二三四五六七八九十百零〇两\d]+章|[一二三四五六七八九十百零〇两\d]+[、.．])\s*(.*)$/);
     const seq=match?match[1]:'',name=match?match[2]:(ch.title||'');
-    const capacity=Math.max(6,Math.floor((P.pageH-85)/(P.tocEntrySize*2.6*25.4/72)));
+    const capacity=Math.max(3,Math.floor((P.pageH*.40-10)/(P.tocEntrySize*2.05*25.4/72)));
     const chars=Math.max(8,Math.floor((P.pageW-56-(ci%2===1?6:0))/(P.tocEntrySize*25.4/72)));
     const chunks=[];let chunk=[],used=0;
     ch.articles.forEach((a,ai)=>{const cost=Math.max(1,Math.ceil((Array.from(a.title).length+7)/chars));if(chunk.length && used+cost>capacity){chunks.push(chunk);chunk=[];used=0;}chunk.push([a,ai]);used+=cost;});
@@ -1571,7 +1599,7 @@ function liftPageTopImages(){
     const sheetRect=sheet.getBoundingClientRect(),scale=sheetRect.width/sheet.offsetWidth;
     if(!Number.isFinite(scale)||scale<=0)continue;
     const visible=node=>{const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>sheetRect.left+1&&r.left<sheetRect.right-1&&r.bottom>sheetRect.top+1&&r.top<sheetRect.bottom-1;};
-    const items=[...content.querySelectorAll('.img-unit,.manuscript-table,.para,.article-title,.article-author,.subtitle,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')].filter(node=>visible(node)&&(node.matches('.img-unit')||node.textContent.trim()));
+    const items=[...content.querySelectorAll('.img-unit,.manuscript-table,.manuscript-quote,.para,.article-title,.article-author,.subtitle,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')].filter(node=>visible(node)&&(node.matches('.img-unit')||node.textContent.trim()));
     const units=[...content.querySelectorAll('.img-unit')].filter(unit=>unit.querySelector('img')&&visible(unit.querySelector('img')));
     for(const unit of units){
       let displacement=items[0]===unit?-lift:items[items.length-1]===unit?drop:0;
@@ -1615,7 +1643,7 @@ function liftImageOnlyPages(){
     if(!points||!page.querySelector('.img-unit img'))continue;
     if(page.querySelector(".picture-pagination")){page.setAttribute("data-image-only-lift-pt",String(points));count++;continue;}
     // Captions belong to image groups; title/body/signature text makes this a mixed page.
-    const hasText=[...area.querySelectorAll('.manuscript-table,.para,.article-title,.article-author,.subtitle,.signature,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')]
+    const hasText=[...area.querySelectorAll('.manuscript-table,.manuscript-quote,.para,.article-title,.article-author,.subtitle,.signature,.num-line,.poem-title,.poem-line,.front-title,.title-page,.chapter-page,.volume-page,.toc')]
       .some(node=>!node.closest('.img-unit')&&node.textContent.trim()&&node.getClientRects().length);
     if(hasText)continue;
     // Move the multicol viewport itself, so its top clipping boundary moves too.

@@ -43,7 +43,7 @@
     try{
       for(const source of fragment.querySelectorAll('.article.appendix-article')){
         for(const p of source.querySelectorAll('.para'))bindEnding(p);
-        if(source.querySelector('.poem-line,.img-unit,.manuscript-table,.number-list-row,.body-list'))continue;
+        if(source.querySelector('.poem-line,.img-unit,.manuscript-table,.number-list-row,.body-list,.manuscript-quote'))continue;
         const article=source.cloneNode(true);stage.replaceChildren(article);
         const children=[...article.children];
         const blocks=children.map(node=>{

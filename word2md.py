@@ -8,6 +8,7 @@
 - 「自序/前言/序」这类标题4 → # 前言
 - 正文加粗片段 → **文字**，保留直接加粗及字符/段落样式继承的加粗
 - 正文斜体片段 → *文字*
+- Word「引用 / 明显引用 / 引用段落 / Quote / Intense Quote」及其派生段落样式 → > 引用，保留段落和行内强调
 - 图片自动提取到「图/」子文件夹，生成 ![图注](图/imgN.png)
 - 图注：支持跳过图片后的空段落、同段说明及“图片说明：/图注：/图1：”等写法；下一段若为「图：xxx」「图1-1：xxx」或 Word 题注样式，自动取为图注
   （带编号的「图1-1：xxx」整行保留，含编号）
@@ -56,6 +57,31 @@ def caption_text(para):
 def paragraph_style_name(para):
     """Some documents lack a default style or reference an undefined style."""
     return getattr(para.style, "name", "") or ""
+
+
+def paragraph_is_quote(para):
+    """Identify quote paragraph styles, including localized/custom descendants.
+
+    Do not infer semantic quotes from indentation, quotation marks or arbitrary
+    style names containing '引用': bibliography and note styles are different.
+    """
+    normalize = lambda value: re.sub(r'[\s_-]+', '', value or '').casefold()
+    quote_styles = {'quote', 'intensequote', 'blockquote', '引用', '明显引用', '引用段落'}
+    nonquote_styles = {'bibliography', 'citation', 'footnotetext', 'endnotetext',
+                       'footnotereference', 'endnotereference', '参考文献', '引文目录',
+                       '脚注', '脚注文本', '脚注文字', '尾注', '尾注文本', '尾注文字'}
+    style, seen, names = para.style, set(), set()
+    while style is not None and style.style_id not in seen:
+        seen.add(style.style_id)
+        names.update((normalize(style.name), normalize(style.style_id)))
+        style = style.base_style
+    return not names.intersection(nonquote_styles) and bool(names.intersection(quote_styles))
+
+
+def quote_markdown(para):
+    """Prefix every physical line so manual breaks stay inside the quote."""
+    return '\n'.join('> ' + line if line else '>'
+                     for line in paragraph_markdown(para).split('\n'))
 
 
 def find_caption(paras, index):
@@ -299,7 +325,7 @@ def convert(src, out=None, bracket_subtitle=None):
         # Explicit standalone appendix labels remain structural even when
         # the original document omitted a Word heading style.
         appendix_title=re.fullmatch(r'附[\s　]*[录錄](?:[一二三四五六七八九十百零〇两0-9A-Za-z]+)?(?:[\s:：、].*)?',text)
-        if appendix_title and len(text)<=80:
+        if appendix_title and len(text)<=80 and not paragraph_is_quote(p):
             lines.append('# '+re.sub(r'^附[\s　]*[录錄]','附录',text))
             i+=1;continue
 
@@ -319,6 +345,13 @@ def convert(src, out=None, bracket_subtitle=None):
                 lines.append(f"# {t}")
             else:
                 lines.append(f"{'#' * level} {t}")
+            i += 1
+            continue
+
+        # Quote semantics precede list/bracket heuristics: quoted numbered text
+        # or 【words】 must not become top-level lists or headings.
+        if paragraph_is_quote(p):
+            lines.append(quote_markdown(p))
             i += 1
             continue
 

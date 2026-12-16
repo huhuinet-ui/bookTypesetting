@@ -361,6 +361,29 @@ def add_subtitle(p, text):
     return run
 
 
+def add_quote_para(paragraph, text):
+    """Editable quoted prose, matching the preview's indent and neutral rule."""
+    from docx.enum.style import WD_STYLE_TYPE
+    styles = paragraph.part.document.styles
+    if 'Quote' not in styles:
+        styles.add_style('Quote', WD_STYLE_TYPE.PARAGRAPH)
+    paragraph.style = styles['Quote']
+    set_para(paragraph, LEFT, 0, BODY_AFTER, BODY_LINE)
+    paragraph.paragraph_format.left_indent = Pt(BODY_SIZE*2)
+    paragraph.paragraph_format.right_indent = Pt(0)
+    paragraph.paragraph_format.first_line_indent = Pt(0)
+    properties = paragraph._p.get_or_add_pPr()
+    indent = properties.find(qn('w:ind'))
+    indent.set(qn('w:firstLineChars'), '0')
+    borders = OxmlElement('w:pBdr')
+    rule = OxmlElement('w:left')
+    for key, value in {'val':'single','sz':'12','space':'4','color':'E7E6E6'}.items():
+        rule.set(qn('w:'+key), value)
+    borders.append(rule)
+    properties.append(borders)
+    add_body_para(paragraph, text, cn=F_BODY, size=BODY_SIZE)
+
+
 def add_body_para(p, text, cn=None, alt_cn=None, size=None, alt_open=False):
     """渲染正文段落，支持两种行内标记（可叠加）：
        **文字**  → 着色（颜色见 MARK_COLOR_ON / MARK_COLOR，只上色不加粗）
@@ -922,7 +945,7 @@ def normalize_body_bold(lines):
         if not s or s in (ALT_OPEN, ALT_CLOSE):
             result.append(s)
             continue
-        if s.startswith("#") or IMG_RE.match(s) or MD_IMG_RE.match(s) or CAP_RE.match(s):
+        if s.startswith(("#", ">")) or IMG_RE.match(s) or MD_IMG_RE.match(s) or CAP_RE.match(s):
             marked = False
             result.append(s)
             continue
@@ -998,6 +1021,13 @@ def classify(lines, base_dir=None, poem=False):
         s = ls[k]
         if not s:
             k += 1
+            continue
+        from markdown_quotes import read_quote
+        quote = read_quote(ls, k)
+        if quote is not None:
+            text, k = quote
+            if text:
+                items.append(('quote', text))
             continue
         from markdown_tables import read_table
         table=read_table(ls,k)
@@ -1085,6 +1115,13 @@ def _classify_poem(lines, base_dir=None):
     items, m, k = [], len(ls), 0
     while k < m:
         s = ls[k]
+        from markdown_quotes import read_quote
+        quote = read_quote(ls, k)
+        if quote is not None:
+            text, k = quote
+            if text:
+                items.append(('quote', text))
+            continue
         if not s:
             k += 1
             while k < m and not ls[k]:
@@ -1507,7 +1544,9 @@ def build_article(doc, art, first, recto=True, anchor=None):
             add_image(doc, path, caption, img_max_w)
             continue
         p = doc.add_paragraph()
-        if kind == "h2":
+        if kind == "quote":
+            add_quote_para(p, text)
+        elif kind == "h2":
             add_secondary_subtitle(p, text)
         elif kind == "h":
             set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
@@ -1537,7 +1576,7 @@ def build_article(doc, art, first, recto=True, anchor=None):
             R(p, text, cn=F_BODY, size=BODY_SIZE)
 
     if (anchor and art.get('appendix_article') and len(doc.paragraphs) > body_paragraph_start
-            and not any(kind in ('img', 'table') for kind, _ in art['items'])):
+            and not any(kind in ('img', 'table', 'quote') for kind, _ in art['items'])):
         add_anchor(doc.paragraphs[body_paragraph_start], anchor+'_apx_body')
         add_anchor(doc.paragraphs[-1], anchor+'_apx_end')
 
@@ -1547,6 +1586,10 @@ def _render_poems(doc, items):
     first_poem = True
     stanza = False
     for kind, text in items:
+        if kind == 'quote':
+            add_quote_para(doc.add_paragraph(), text)
+            stanza = False
+            continue
         if kind == "h2":
             add_secondary_subtitle(doc.add_paragraph(), text)
             continue
@@ -1766,6 +1809,8 @@ def add_front_page(doc, title, text, anchor=None):
             add_bullet_para(bp, value)
         elif kind == 'list':
             add_list_para(bp,value)
+        elif kind == 'quote':
+            add_quote_para(bp, value)
         elif kind == 'h2':
             add_secondary_subtitle(bp, value)
         elif kind == 'h':
