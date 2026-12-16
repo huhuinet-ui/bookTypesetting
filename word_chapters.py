@@ -1,6 +1,8 @@
 """Editable page-positioned chapter text and independent decoration assets."""
 import html
 import re
+import math
+import unicodedata
 from docx.oxml import parse_xml
 from docx.shared import Pt
 
@@ -52,6 +54,16 @@ def tree_art_box(width,height,params,title_size,has_intro=True):
         scale=max(0,min(scale,(upper-lower)/base_h,2*min(cx-safe,width-safe-cx)/base_w))
         top=max(lower,min(cy-base_h*scale/2,upper-base_h*scale))
     return cx-base_w*scale/2,top,base_w*scale,base_h*scale
+
+
+def fit_chapter_name(book, name, base, width):
+    """Use the browser's real-font measurement; CLI exports get a safe fallback."""
+    measured=book.TITLE_FIT_PLAN.get(('chapter',name))
+    if isinstance(measured,(int,float)) and not isinstance(measured,bool) and math.isfinite(measured) and 1<=measured<=base:
+        return float(measured)
+    units=sum(1 if unicodedata.east_asian_width(c) in ('W','F') or c in 'WMwm' else .65 for c in name)
+    if not units:return float(base)
+    return max(1,min(float(base),math.floor(width*.96/units*2)/2))
 
 
 def install_chapters(full, params, artwork):
@@ -124,7 +136,7 @@ def install_chapters(full, params, artwork):
             number,name=split_chapter_heading(title)
             if number:
                 shape(W*.36,H*.20,W*.46,H*.08,number,font=book.F_CHAPTER_NUMBER,size=params.get(prefix+'NumberSize',21),color=chapter_color)
-            title_size=params.get(prefix+'TitleSize',21)
+            title_size=fit_chapter_name(book,name,float(params.get(prefix+'TitleSize',21)),W*.58)
             shape(W*.24,H*.29,W*.58,title_size*1.6+12,name,font=book.F_CHAPTER_TITLE,size=title_size,color=chapter_color,underline=True)
             if artwork:
                 box=tree_art_box(W,H,params,title_size,bool(intro)) if tree else (W*.70,H*.43,W*.13,H*.09)

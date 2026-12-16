@@ -28,5 +28,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const payload=JSON.parse(requests.find(request=>request.url==='/api/export-word').options.body);
   assert.equal(payload.source,'书稿.md');assert.equal(payload.files.length,1);
   assert.equal(elements.get('exportWord').disabled,false);
+  const fitted=[{kind:'chapter',text:'长章节标题',size:9.5,enabled:true}];
+  context.collectChapterTitleFitPlan=async()=>fitted;
+  vm.runInContext('cachedWord=null;',context);
+  await context.exportNativeWord();
+  const secondPayload=JSON.parse(requests.filter(request=>request.url==='/api/export-word').at(-1).options.body);
+  assert.deepEqual(secondPayload.titleFitPlan,fitted);
+  assert.deepEqual(errors,[]);
   console.log('Word export succeeds without obsolete title-fit globals');
 })().catch(error=>{console.error(error);process.exitCode=1;});

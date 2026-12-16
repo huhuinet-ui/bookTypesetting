@@ -41,6 +41,7 @@ async function exportNativeWord(){
     if(cachedWord && cachedWord.book===parsedData && cachedWord.source===sourceFile && cachedWord.key===paramsKey){
       downloadWordBlob(cachedWord.blob);status.textContent='Word 已下载（复用本次书稿的排版结果）。';return;
     }
+    const titleFitPlan=typeof collectChapterTitleFitPlan==='function'?await collectChapterTitleFitPlan():[];
     const chapterArtwork=[];
     // Rasterize only the small ornament once; all chapter text stays native Word text.
     if(!String(P.chapterStyle).startsWith('版式一')){
@@ -78,7 +79,7 @@ async function exportNativeWord(){
       if(!uploaded.has(rel)){await upload(rel,imgInfo.get(path)?.sourceBlob || file);uploaded.add(rel);}
     }
     status.textContent='素材上传完成，正在调用本机 Word 排版并计算目录页码…';
-    const response=await fetch('/api/export-word',{method:'POST',headers:{'Content-Type':'application/json','X-Export-Token':token},body:JSON.stringify({source:markdownRelPath,name:BOOK_NAME,params:P,files,chapterArtwork,uploadId})});
+    const response=await fetch('/api/export-word',{method:'POST',headers:{'Content-Type':'application/json','X-Export-Token':token},body:JSON.stringify({source:markdownRelPath,name:BOOK_NAME,params:P,files,chapterArtwork,uploadId,titleFitPlan})});
     if(!response.ok)throw new Error(await response.text());
     const blob=await response.blob();
     cachedWord={book:parsedData,source:sourceFile,key:paramsKey,blob};
