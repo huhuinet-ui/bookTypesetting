@@ -3,13 +3,22 @@ let projectMarkdownName="";
 (()=>{
   const input=document.getElementById("projectInput"),status=document.getElementById("projectStatus");
   document.getElementById("saveProject").addEventListener("click",()=>{
+    try{
     readForm();
     const data={format:BookProjectFormat.FORMAT,version:BookProjectFormat.VERSION,savedAt:new Date().toISOString(),source:{markdownName:markdownRelPath.split("/").pop()||projectMarkdownName},settings:{...P},pdfQuality:document.getElementById("pdfQuality").value};
-    try{BookProjectFormat.normalize(data,GROUPS);}catch(error){status.textContent="保存失败："+error.message;return;}
+    BookProjectFormat.normalize(data,GROUPS);
     const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json;charset=utf-8"}));
     const link=document.createElement("a");link.href=url;link.download=(BOOK_NAME||projectMarkdownName.replace(/\.md$/i,"")||"书稿").replace(/[\\/:*?"<>|]/g,"_")+"_排版工程.json";
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
     status.textContent="已下载排版工程。下次导入此 JSON，再选择原书稿文件夹即可恢复。";
+    const button=document.getElementById("saveProject");
+    button.textContent="已发起工程下载";
+    setTimeout(()=>{button.textContent="保存排版工程";},3000);
+    }catch(error){
+      const message="保存排版工程失败："+(error.message||String(error));
+      status.textContent=message;
+      alert(message+"\n请检查对应设置后重试，当前排版设置仍保留。");
+    }
   });
   document.getElementById("openProject").addEventListener("click",()=>{input.value="";input.click();});
   input.addEventListener("change",async()=>{

@@ -111,7 +111,7 @@ BODY_EACH_LINE = False  # 旧 MD 可选择将每个物理行视为独立段落
 LIST_AFTER = 4
 LIST_INDENT = 2
 APPENDIX_LABEL_ON = True
-APPENDIX_LABEL_SIZE = 9
+APPENDIX_LABEL_SIZE = 18
 TITLE_FIT_PLAN = {}
 YEAR_SIZE = 13
 F_YEAR = '方正楷体_GBK'
@@ -180,6 +180,10 @@ KEEP_TOGETHER = False
 
 # ---- 小标题（文章内的小节标题，如「目标感治好了我的矫情」）----
 TITLE_PAGE_COLOR = None      # None 跟随书籍主色调，也可设为 RGBColor
+SUBTITLE2_SIZE = 9
+SUBTITLE2_COLOR = RGBColor(0, 0, 0)
+SUBTITLE2_BEFORE = 6
+SUBTITLE2_AFTER = 3
 SUBTITLE_BOLD = True
 SUBTITLE_COLOR = RGBColor(0, 0, 0)
 SUBTITLE_BG_ON = False
@@ -337,6 +341,13 @@ def add_list_para(p, item):
     p.paragraph_format.tab_stops.add_tab_stop(Pt(level+hanging),WD_TAB_ALIGNMENT.LEFT)
     R(p,marker+'\t',size=BODY_SIZE)
     add_body_para(p,item['text'])
+
+
+def add_secondary_subtitle(p, text):
+    set_para(p, LEFT, SUBTITLE2_BEFORE, SUBTITLE2_AFTER, max(BODY_LINE, SUBTITLE2_SIZE*1.4))
+    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
+    R(p, text, cn=F_BODY, size=SUBTITLE2_SIZE, bold=True, color=SUBTITLE2_COLOR)
 
 
 def add_subtitle(p, text):
@@ -886,7 +897,7 @@ AFTERWORD_KEYS = ("后记", "跋")                              # 单 # 开头 �
 IMG_RE = re.compile(r"^图片\s*[:：]\s*(.+)$")
 CAP_RE = re.compile(r"^图片名\s*[:：]\s*(.+)$")
 MD_IMG_RE = re.compile(r"^!\s*\[([^\]]*)\]\s*\(([^)]+)\)")   # ![图注](路径) 标准 Markdown 图片
-SUB_RE = re.compile(r"^#####\s*(?:小标题\s*[:：]?\s*)?(.+)$")
+SUB_RE = re.compile(r"^#####(?!#)\s*(?:小标题\s*[:：]?\s*)?(.+)$")
 
 
 def clean_line(s):
@@ -1017,6 +1028,11 @@ def classify(lines, base_dir=None, poem=False):
             in_alt = True; k += 1; continue
         if s == ALT_CLOSE:     # 单独一行 }} → 结束特殊字体块
             in_alt = False; k += 1; continue
+        secondary = re.match(r"^######(?!#)\s*(.+)$", s)
+        if secondary:
+            items.append(('h2', secondary.group(1).strip()))
+            k += 1
+            continue
         sm = SUB_RE.match(s)
         if sm:
             items.append(("h", sm.group(1).strip()))
@@ -1076,6 +1092,11 @@ def _classify_poem(lines, base_dir=None):
             # 空行只在「前面是诗句、后面还有非标题内容」时算诗节分隔
             if items and k < m and items[-1][0] == "poem" and not SUB_RE.match(ls[k]):
                 items.append(("stanza", None))
+            continue
+        secondary = re.match(r"^######(?!#)\s*(.+)$", s)
+        if secondary:
+            items.append(('h2', secondary.group(1).strip()))
+            k += 1
             continue
         sm = SUB_RE.match(s)
         if sm:
@@ -1160,6 +1181,16 @@ def parse_book(src=None):
         if not s:
             i += 1
             continue
+        if re.fullmatch(r'#{1,4}\s+本章小结\s*', s):
+            body = []
+            i += 1
+            while i < n and not re.match(r'^#{1,4}(?:\s|$)', raw[i].strip()):
+                body.append(raw[i].strip())
+                i += 1
+            if not chapters:
+                chapters.append({'title': None, 'intro': None, 'volume': volume, 'articles': []})
+            chapters[-1].setdefault('summaries', []).append({'title': '本章小结', 'text': '\n'.join(body)})
+            continue
         appendix = re.match(r'^(#{1,4})\s+((?:附录|致谢|彩蛋(?:篇)?(?=[\s|｜:：、—–-]|$)).*)$', s)
         if appendix:
             title, body = appendix.group(2).strip(), []
@@ -1236,6 +1267,10 @@ def parse_book(src=None):
                 body.append(sj)
                 j += 1
             # 「诗歌：」标记：整篇按诗歌排版（每首诗一页、诗句居中）
+            if title == '本章小结' and chapters:
+                chapters[-1].setdefault('summaries', []).append({'title': title, 'text': '\n'.join(body)})
+                i = j
+                continue
             poem = False
             body2 = []
             for ln in body:
@@ -1399,6 +1434,16 @@ def picture_page_items(doc, items):
         index = end
 
 
+def protect_appendix_paragraph(paragraph, text):
+    """Keep short appendix paragraphs intact without binding adjacent paragraphs."""
+    import math
+    chars_per_line = max(1, int((PAGE_W-M_LEFT-M_RIGHT)*72/25.4/max(1,BODY_SIZE)))
+    lines = sum(max(1, math.ceil(len(line)/chars_per_line)) for line in str(text).split('\n'))
+    paragraph.paragraph_format.widow_control = True
+    if lines <= 6:
+        paragraph.paragraph_format.keep_together = True
+
+
 def build_article(doc, art, first, recto=True, anchor=None):
     if restore_picture_page(doc): first=True
     align = RIGHT if recto else LEFT   # 标题块镜像：奇数页靠右、偶数页靠左（贴外侧）
@@ -1452,6 +1497,7 @@ def build_article(doc, art, first, recto=True, anchor=None):
 
     page_h_pt = (PAGE_H - M_TOP - M_BOT) * 72 / 25.4
     img_max_w = image_max_width_cm()
+    body_paragraph_start = len(doc.paragraphs)
     for kind, text in picture_page_items(doc, art["items"]):
         if kind=='table':
             add_manuscript_table(doc,text);continue
@@ -1461,7 +1507,9 @@ def build_article(doc, art, first, recto=True, anchor=None):
             add_image(doc, path, caption, img_max_w)
             continue
         p = doc.add_paragraph()
-        if kind == "h":
+        if kind == "h2":
+            add_secondary_subtitle(p, text)
+        elif kind == "h":
             set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
             p.paragraph_format.keep_with_next = True   # 小标题与下一段正文同页，不单独落在页尾
             add_subtitle(p, text)
@@ -1476,13 +1524,22 @@ def build_article(doc, art, first, recto=True, anchor=None):
             add_body_para(p, text, size=BODY_SIZE)
         elif kind == "p":
             set_para(p, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
+            if art.get('appendix_article'):
+                protect_appendix_paragraph(p, text)
             add_body_para(p, text)
         elif kind == "palt":
             set_para(p, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
+            if art.get('appendix_article'):
+                protect_appendix_paragraph(p, text)
             add_body_para(p, text, cn=F_BODY_ALT)
         else:  # num
             set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
             R(p, text, cn=F_BODY, size=BODY_SIZE)
+
+    if (anchor and art.get('appendix_article') and len(doc.paragraphs) > body_paragraph_start
+            and not any(kind in ('img', 'table') for kind, _ in art['items'])):
+        add_anchor(doc.paragraphs[body_paragraph_start], anchor+'_apx_body')
+        add_anchor(doc.paragraphs[-1], anchor+'_apx_end')
 
 
 def _render_poems(doc, items):
@@ -1490,6 +1547,9 @@ def _render_poems(doc, items):
     first_poem = True
     stanza = False
     for kind, text in items:
+        if kind == "h2":
+            add_secondary_subtitle(doc.add_paragraph(), text)
+            continue
         if kind == "h":
             if not first_poem:
                 for k in range(POEM_TOP_LINES):
@@ -1706,6 +1766,8 @@ def add_front_page(doc, title, text, anchor=None):
             add_bullet_para(bp, value)
         elif kind == 'list':
             add_list_para(bp,value)
+        elif kind == 'h2':
+            add_secondary_subtitle(bp, value)
         elif kind == 'h':
             set_para(bp, LEFT, 0, BODY_AFTER, BODY_LINE)
             bp.paragraph_format.keep_with_next = True

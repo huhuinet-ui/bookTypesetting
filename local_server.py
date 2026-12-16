@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 shutil.copyfileobj(stream, self.wfile, 1024 * 1024)
             return
-        allowed = {'/': '排版工具.html', '/排版工具.html': '排版工具.html', '/word-export.js': 'word-export.js', '/word-import.js': 'word-import.js', '/project-format.js': 'project-format.js', '/project-settings.js': 'project-settings.js'}
+        allowed = {'/': '排版工具.html', '/排版工具.html': '排版工具.html', '/word-export.js': 'word-export.js', '/word-import.js': 'word-import.js', '/project-format.js': 'project-format.js', '/project-settings.js': 'project-settings.js', '/appendix-pagination.js': 'appendix-pagination.js'}
         allowed['/title-fit.js'] = 'title-fit.js'
         if path.startswith('/vendor/') and Path(path).name in {'html-to-image-1.11.13.js', 'pdf-lib-1.17.1.min.js'}:
             name = path.lstrip('/')

@@ -251,7 +251,7 @@ const GROUPS = [
  ]},
  { title:"文章标题", items:[
    {k:"appendixLabelOn",l:"附录文章·显示【附录】标识",t:"bool",d:true},
-   {k:"appendixLabelSize",l:"附录文章·标识字号",t:"num",d:9,u:"pt",s:0.5,min:5,max:20},
+   {k:"appendixLabelSize",l:"附录文章·标识字号",t:"num",d:18,u:"pt",s:0.5,min:5,max:20},
    {k:"titleSize",l:"标题字号",t:"num",d:14,u:"pt",s:0.5,min:6,max:40},
    {k:"yearSize",l:"标题下年份字号（颜色跟随主色）",t:"num",d:13,u:"pt",s:0.5,min:5,max:40},
    {k:"yearFont",l:"标题下年份字体",t:"font",d:"方正楷体_GBK"},
@@ -286,6 +286,10 @@ const GROUPS = [
    {k:"markTargetColor",l:"加粗文字转换目标颜色",t:"color",d:"#DEB887"},
    {k:"widowControl",l:"孤行控制",t:"bool",d:true},
    {k:"keepTogether",l:"段中不分页",t:"bool",d:false},
+   {k:"subtitle2Size",l:"二级小标题字号",t:"num",d:9,u:"pt",s:0.5,min:6,max:30},
+   {k:"subtitle2Color",l:"二级小标题颜色",t:"color",d:"#000000"},
+   {k:"subtitle2Before",l:"二级小标题段前",t:"num",d:6,u:"pt",s:0.5,min:0,max:60},
+   {k:"subtitle2After",l:"二级小标题段后",t:"num",d:3,u:"pt",s:0.5,min:0,max:60},
    {k:"subtitleBold",l:"小标题加粗",t:"bool",d:true},
    {k:"subtitleColor",l:"小标题文字颜色",t:"color",d:"#000000"},
    {k:"subtitleBgOn",l:"小标题加底色",t:"bool",d:false},
@@ -351,7 +355,7 @@ const GROUPS = [
  { title:"页眉与页码", items:[
    {k:"headSize",l:"页眉字号",t:"num",d:6,u:"pt",s:0.5,min:4,max:20},
    {k:"numSize",l:"页码字号",t:"num",d:7,u:"pt",s:0.5,min:4,max:20},
-   {k:"pad",l:"页码补零位数",t:"num",d:2,u:"位",s:1,min:1,max:4},
+   {k:"pad",l:"页码补零位数（按最大页码自动计算）",t:"num",d:2,u:"位",s:1,min:1,max:4},
  ]},
  { title:"目录", items:[
    {k:"tocStyle",l:"目录版式",t:"select",d:"版式二：分章序号+作者页码",opts:["版式一：简洁目录","版式二：分章序号+作者页码","版式三：年轮枝叶+右侧层级目录","版式四：竖排章节+标题页码"]},
@@ -559,7 +563,7 @@ const PREFACE_KEYS = ["自序","前言","前沿","序言","代序","写在前面
 const AFTERWORD_KEYS = ["后记","跋"];
 const NOTES = ["（这中间是不是接得有点突兀）","（这里感觉缺了什么，但是又不知道怎么去连接得更好）"];
 const END_PUNCT = "。！？!?；;：:…，,、～~”」』）)";
-const SUB_RE = /^#####\s*(?:小标题\s*[:：]?\s*)?(.+)$/;
+const SUB_RE = /^#####(?!#)\s*(?:小标题\s*[:：]?\s*)?(.+)$/;
 const IMG_RE = /^图片\s*[:：]\s*(.+)$/;
 const CAP_RE = /^图片名\s*[:：]\s*(.+)$/;
 const MD_IMG_RE = /^!\s*\[([^\]]*)\]\s*\((.+)\)\s*$/;
@@ -681,6 +685,8 @@ function classify(lines, poem){
     }
     if(s==="{{"){altBlock=true;k++;continue;}
     if(s==="}}"){altBlock=false;k++;continue;}
+    const secondary=/^######(?!#)\s*(.+)$/.exec(s);
+    if(secondary){items.push(['h2',secondary[1].trim()]);k++;continue;}
     let sm = SUB_RE.exec(s);
     if(sm){ items.push(["h", sm[1].trim()]); k++; continue; }
     let im = IMG_RE.exec(s);
@@ -707,6 +713,8 @@ function classifyPoem(lines){
   while(k < m){
     const s = ls[k];
     if(!s){ k++; while(k<m && !ls[k]) k++; if(items.length && k<m && items[items.length-1][0]==="poem" && !SUB_RE.test(ls[k])) items.push(["stanza",null]); continue; }
+    const secondary=/^######(?!#)\s*(.+)$/.exec(s);
+    if(secondary){items.push(['h2',secondary[1].trim()]);k++;continue;}
     let sm = SUB_RE.exec(s);
     if(sm){ items.push(["h", sm[1].trim()]); k++; continue; }
     let im = IMG_RE.exec(s);
@@ -760,6 +768,14 @@ function parseBook(srcText){
     if(appendixHeading)s=appendixHeading[1]+' '+appendixHeading[2].replace(/^附[\s　]*[录錄]/,'附录');
     s=s.replace(/^#{2,4}\s+((?:后记|跋)(?:[\s:：、—–-].*)?)$/,'# $1');
     if(!s){ i++; continue; }
+    if(/^#{1,4}\s+本章小结\s*$/.test(s)){
+      const body=[];i++;
+      while(i<n&&!/^#{1,4}(?:\s|$)/.test(raw[i].trim())){body.push(raw[i].trim());i++;}
+      if(!chapters.length)chapters.push({title:null,intro:null,volume,articles:[]});
+      const chapter=chapters[chapters.length-1];
+      (chapter.summaries||(chapter.summaries=[])).push({title:'本章小结',text:body.join('\n')});
+      continue;
+    }
     const appendix=/^(#{1,4})\s+((?:附录|致谢|彩蛋(?:篇)?(?=[\s|｜:：、—–-]|$)).*)$/.exec(s);
     if(appendix){
       const body=[],level=appendix[1].length;i++;
@@ -819,6 +835,11 @@ function parseBook(srcText){
       const {author,year,next}=readArticleMetadata(raw,i+1);let j=next;
       const body=[];
       while(j<n){ const sj=raw[j].trim(); if(sj.startsWith("#") && !sj.startsWith("#####")) break; body.push(sj); j++; }
+      if(title==='本章小结' && chapters.length){
+        const chapter=chapters[chapters.length-1];
+        (chapter.summaries||(chapter.summaries=[])).push({title,text:body.join('\n')});
+        i=j;continue;
+      }
       let poem=false; const body2=[];
       for(const ln of body){ if(/^诗歌\s*[:：]?\s*$/.test(ln)) poem=true; else body2.push(ln); }
       const art = {title, author, year, poem, items: classify(body2, poem)};
@@ -883,7 +904,7 @@ async function loadImage(file){
 function collectImgPaths(data){
   const out = new Set();
   if(P.titlePageOn)for(const item of classify((P.titlePageText||(P.titlePageFromSource?data.titlePageText:'')||'').split('\n'),false))if(item[0]==='img')out.add(item[1].path);
-  for(const text of [data.preface,data.afterword,...(data.appendices||[]).map(item=>item.text)]){
+  for(const text of [data.preface,data.afterword,...data.chapters.flatMap(ch=>(ch.summaries||[]).map(item=>item.text)),...(data.appendices||[]).map(item=>item.text)]){
     for(const item of classify((text||'').split('\n'),false))if(item[0]==='img')out.add(item[1].path);
   }
   for(const ch of data.chapters) for(const a of ch.articles) for(const it of a.items) if(it[0]==="img") out.add(it[1].path);
@@ -977,11 +998,13 @@ function buildCSS(){
 .break-right { break-before: right; }
 .body,.article,.chapter-page,.front-page,.toc { font-family: ${fontStack(P.fBody)}; font-size: ${P.bodySize}pt; color:#000; }
 .para { text-align:justify; margin:0 0 ${P.bodyAfter}pt 0; line-height:${P.bodyLine}pt; text-indent:${P.bodyIndent}em; ${widow} ${keep} }
+.appendix-article .para { orphans:3;widows:3; }
 .body-alt { font-family:${fontStack(P.fBodyAlt)}; }
 .body-italic { font-style:italic; }
 .mark { color: ${markColor}; font-weight:${P.markMode==="保留加粗"?"bold":"normal"}; }
 .body-list { margin:0; padding-left:${P.bodySize*1.5}pt; list-style-type:disc; }
 .body-list li { margin:0 0 ${P.bodyAfter}pt; line-height:${P.bodyLine}pt; text-indent:0; overflow-wrap:anywhere; }
+.subtitle2 { font-size:${P.subtitle2Size}pt;color:${P.subtitle2Color};font-weight:bold;text-align:left;text-indent:0;margin:${P.subtitle2Before}pt 0 ${P.subtitle2After}pt;line-height:${Math.max(P.bodyLine,P.subtitle2Size*1.4)}pt;break-after:avoid;break-inside:avoid; }
 .subtitle-text { color:${P.subtitleColor}; background-color:${P.subtitleBgOn?P.subtitleBgColor:"transparent"}; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
 .subtitle { text-align:left; margin:0 0 ${P.bodyAfter}pt 0; line-height:${P.bodyLine}pt; font-weight:${P.subtitleBold?"bold":"normal"}; break-after:avoid; }
 .signature-leading { break-after:avoid; page-break-after:avoid; widows:2; orphans:2; }
@@ -1177,6 +1200,7 @@ function renderItems(items){
     if(kind==="table") out.push(renderMarkdownTable(val));
     else if(kind==="list")out.push(`<div class="number-list-row"><span class="number-list-label">${val.type==='number'?esc(val.number)+'.':'•'}</span><span>${renderInline(val.text)}</span></div>`);
     else if(kind==="img") out.push(renderImage(val.path, val.caption));
+    else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
     else if(kind==="h") out.push(`<div class="subtitle"><span class="subtitle-text">${esc(val)}</span></div>`);
     else if(kind==="signature"){
       if(out.length)out[out.length-1]=out[out.length-1].replace(/<div class="para(\s[^"]*)?"/,(_,classes)=>`<div class="para signature-leading${classes||''}"`);
@@ -1196,7 +1220,8 @@ function renderPoems(items){
       if(!first) out.push(`<div class="poem-spacer" style="height:${P.poemTopLines*P.bodyLine}pt"></div>`);
       out.push(`<div class="poem-title${first?"":" break-page"}">${esc(val)}</div>`);
       first = false;
-    } else if(kind==="meta") out.push(`<div class="poem-meta">${renderInline(val)}</div>`);
+    } else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
+    else if(kind==="meta") out.push(`<div class="poem-meta">${renderInline(val)}</div>`);
     else if(kind==="poem") out.push(`<div class="poem-line">${renderInline(val)}</div>`);
     else if(kind==="stanza") out.push(`<div class="poem-stanza"></div>`);
     else if(kind==="img") out.push(renderImage(val.path, val.caption));
@@ -1205,7 +1230,7 @@ function renderPoems(items){
 }
 function renderArticle(a, key){
   const parts = [];
-  parts.push(`<article class="article" data-chapter="${escAttr(a._chapter||'')}" data-toc-key="${key}">`);
+  parts.push(`<article class="article${a._appendixArticle?' appendix-article':''}" data-chapter="${escAttr(a._chapter||'')}" data-toc-key="${key}">`);
   parts.push(`<div style="height:${P.titleTopLines*P.bodyLine}pt"></div>`);
   if(a._appendixArticle && P.appendixLabelOn!==false)parts.push('<div class="appendix-label">【附录】</div>');
   parts.push(`<div class="article-title">${esc(a.title)}</div>`);
@@ -1447,6 +1472,11 @@ function renderBook(){
       out.push(`<div class="awrap${br}">` + renderArticle(a, key) + `</div>`);
       firstInBody = false;
     });
+    for(const summary of ch.summaries||[]){
+      const html=renderFront(summary.title,summary.text,'chapter-summary');
+      out.push(`<div class="front-wrap break-page">${html.replace('class="front-page chapter-summary"',`class="front-page chapter-summary" data-header-title="${escAttr(ch.title||BOOK_NAME)}"`)}</div>`);
+      firstInBody=false;
+    }
     chapterIdx++;
   }
   out.push(`</div>`);
@@ -1506,6 +1536,9 @@ async function renderBookPreview(){
   if(!st){ st = document.createElement("style"); st.id = "bookStyle"; document.head.appendChild(st); }
   st.textContent = buildCSS();
   bookContent.innerHTML = renderBook();
+  // Preflight only appendix source blocks; run Paged.js exactly once.
+  await document.fonts.ready;
+  AppendixPagination.prepare(bookContent.content,P);
   pagesEl.innerHTML = "";
   pagesEl.style.setProperty("--zoom", "1");
   try {
@@ -1600,6 +1633,10 @@ function postProcess(){
   const pages = Array.from(pagesEl.querySelectorAll(".pagedjs_page"));
   let bodyStart = -1;
   pages.forEach((pg,i)=>{ if(bodyStart<0 && (pg.querySelector(".volume-page")||pg.querySelector(".chapter-page")||pg.querySelector(".article"))) bodyStart = i; });
+  // Match the longest displayed number across front matter and the body.
+  P.pad=String(Math.max(1,bodyStart>=0?pages.length-bodyStart:pages.length,bodyStart)).length;
+  const padInput=document.getElementById('f_pad');
+  if(padInput){padInput.value=P.pad;padInput.readOnly=true;}
   const titlePage = {};
   pages.forEach((pg,i)=>{
     const num = (bodyStart>=0 && i>=bodyStart) ? (i-bodyStart+1) : 0;
@@ -1610,7 +1647,7 @@ function postProcess(){
   });
   pagesEl.querySelectorAll(".toc-num[data-toc-ref]").forEach(el=>{
     const n = titlePage[el.getAttribute("data-toc-ref")];
-    el.textContent = n ? String(n).padStart(Number(el.dataset.tocPad)||P.pad,"0") : "";
+    el.textContent = n ? String(n).padStart(P.pad,"0") : "";
   });
   let illustratedTocPage = 0;
   pages.forEach((pg,i)=>{
@@ -1706,6 +1743,18 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
     const hdrName = isRight ? (chName || BOOK_NAME) : BOOK_NAME;
     addHeader(sheet, isRight, hdrName, num);
   }else{
+    const preface=pg.querySelector('.front-page.preface');
+    if(preface){
+      const pages=[...pg.parentElement.querySelectorAll('.pagedjs_page')];
+      const first=pages.findIndex(page=>page.querySelector('.front-page.preface'));
+      // The opening page is counted but silent; subsequent pages alternate
+      // book name on the left and preface title on the right.
+      if(i>first){
+        const titleLeaves=pages.slice(0,first).filter(page=>page.querySelector('.title-page,.title-page-reverse')).length;
+        addHeader(sheet,isRight,isRight?(parsedData.prefaceTitle||'前言'):BOOK_NAME,i-titleLeaves+1);
+      }
+      return;
+    }
     const front=pg.querySelector('.front-page[data-header-title]');
     if(front){
       const num=(bodyStart>=0 && i>=bodyStart)?i-bodyStart+1:0;
@@ -1987,6 +2036,7 @@ applyZoom();
 <script src="word-export.js" data-pagedjs-ignore></script>
 <script src="project-format.js" data-pagedjs-ignore></script>
 <script src="project-settings.js" data-pagedjs-ignore></script>
+<script src="appendix-pagination.js" data-pagedjs-ignore></script>
 </body>
 </html>
 

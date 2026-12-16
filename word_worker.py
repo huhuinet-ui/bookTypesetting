@@ -14,13 +14,17 @@ def validate_image_path(path, root):
     return target
 
 def main():
+    # The local server decodes subprocess output as UTF-8 on every Windows locale.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='backslashreplace')
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     import book_full as full
     from docx.shared import RGBColor
     from docx.enum.text import WD_TAB_LEADER
     p = config["params"]
     full.book.APPENDIX_LABEL_ON = p.get('appendixLabelOn',True) is not False
-    full.book.APPENDIX_LABEL_SIZE = max(5,min(20,float(p.get('appendixLabelSize',9))))
+    full.book.APPENDIX_LABEL_SIZE = max(5,min(20,float(p.get('appendixLabelSize',18))))
     full.book.LIST_AFTER = max(0,min(40,float(p.get('listAfter',4))))
     full.book.LIST_INDENT = max(1,min(6,float(p.get('listIndent',2))))
     full.book.TITLE_PAGE_TOP_LINES = max(0,min(30,float(p.get('titlePageTopLines',4))))
@@ -32,7 +36,7 @@ def main():
         setattr(full.book,attr,float(p.get(key,default)))
     full.book.TITLE_FIT_PLAN = {(item['kind'], item['text']): item['size']
                                for item in config.get('titleFitPlan', []) if item.get('enabled')}
-    full.PAGE_NUMBER_PAD = max(1,min(4,int(p.get('pad',2))))
+    full.PAGE_NUMBER_PAD = None  # derive from measured final pagination, including legacy projects
     full.book.DECO_ON = p.get("decoOn", True) is not False
     full.book.BODY_EACH_LINE = p.get("bodyEachLine", False) is True
     mapping = {'volumeNumberSize': 'VOLUME_NUMBER_SIZE', 'volumeTitleSize': 'VOLUME_TITLE_SIZE', 'pageW': 'PAGE_W', 'pageH': 'PAGE_H', 'bleed': 'BLEED_MM', 'printMargin': 'PRINT_MARGIN_MM', 'mTop': 'M_TOP', 'mBot': 'M_BOT', 'mLeft': 'M_LEFT', 'mRight': 'M_RIGHT', 'headerDist': 'HEADER_DIST', 'fTitle': 'F_TITLE', 'fAuthor': 'F_AUTHOR', 'fBody': 'F_BODY', 'fHead': 'F_HEAD', 'fNum': 'F_NUM', 'titleSize': 'TITLE_SIZE', 'titleTopLines': 'TITLE_TOP_LINES', 'titleBodyGapLines': 'TITLE_BODY_GAP_LINES', 'ruleW': 'RULE_W', 'rulePt': 'RULE_PT', 'decoW': 'DECO_W', 'decoH': 'DECO_H', 'decoX': 'DECO_X', 'decoTop': 'DECO_TOP', 'authorSize': 'AUTHOR_SIZE', 'bodySize': 'BODY_SIZE', 'bodyIndent': 'BODY_INDENT', 'bodyAfter': 'BODY_AFTER', 'bodyLine': 'BODY_LINE', 'markColorOn': 'MARK_COLOR_ON', 'widowControl': 'WIDOW_CONTROL', 'keepTogether': 'KEEP_TOGETHER', 'subtitleBold': 'SUBTITLE_BOLD', 'chapterSize': 'CHAPTER_SIZE', 'chapterTopLines': 'CHAPTER_TOP_LINES', 'chapterRuleW': 'CHAPTER_RULE_W', 'chapterRulePt': 'CHAPTER_RULE_PT', 'introSize': 'INTRO_SIZE', 'introBoxW': 'INTRO_BOX_W', 'frontSize': 'FRONT_SIZE', 'frontTopLines': 'FRONT_TOP_LINES', 'captionSize': 'CAPTION_SIZE', 'imgMaxWRatio': 'IMG_MAX_W_RATIO', 'imgBlockOn': 'IMG_BLOCK_ON', 'imgBlockSize': 'IMG_BLOCK_SIZE', 'imgBlockExpose': 'IMG_BLOCK_EXPOSE', 'imgLineOn': 'IMG_LINE_ON', 'imgLineGap': 'IMG_LINE_GAP', 'poemTitleSize': 'POEM_TITLE_SIZE', 'poemTopLines': 'POEM_TOP_LINES', 'poemTitleAfter': 'POEM_TITLE_AFTER', 'poemMetaSize': 'POEM_META_SIZE', 'poemMetaAfter': 'POEM_META_AFTER', 'poemLineSize': 'POEM_LINE_SIZE', 'poemLine': 'POEM_LINE', 'poemStanzaGap': 'POEM_STANZA_GAP', 'headSize': 'HEAD_SIZE', 'numSize': 'NUM_SIZE', 'cropMarks': 'CROP_MARKS', 'cropBlackW': 'CROP_BLACK_W', 'cropWhiteW': 'CROP_WHITE_W'}
@@ -60,6 +64,9 @@ def main():
     full.book.TITLE_PAGE_COLOR = (None if p.get("titlePageColorFollowTheme", True) else
                                   RGBColor.from_string(str(p.get("titlePageColor", p["bookColor"])).lstrip("#")))
     full.book.RULE_COLOR = p["ruleColor"].lstrip("#")
+    for key, attr, default in [('subtitle2Size','SUBTITLE2_SIZE',9),('subtitle2Before','SUBTITLE2_BEFORE',6),('subtitle2After','SUBTITLE2_AFTER',3)]:
+        setattr(full.book, attr, p.get(key, default))
+    full.book.SUBTITLE2_COLOR = RGBColor.from_string(str(p.get('subtitle2Color','#000000')).lstrip('#'))
     full.book.SUBTITLE_COLOR = RGBColor.from_string(str(p.get("subtitleColor", "#000000")).lstrip("#"))
     full.book.SUBTITLE_BG_ON = bool(p.get("subtitleBgOn", False))
     full.book.SUBTITLE_BG_COLOR = str(p.get("subtitleBgColor", "#FFF2CC")).lstrip("#")
@@ -94,7 +101,7 @@ def main():
             for kind, val in article["items"]:
                 if kind == "img":
                     validate_image_path(val[0], root)
-    for front_text in [data.get("preface"), data.get("afterword")] + [item['text'] for item in data.get('appendices', [])]:
+    for front_text in [data.get("preface"), data.get("afterword")] + [item['text'] for ch in data['chapters'] for item in ch.get('summaries', [])] + [item['text'] for item in data.get('appendices', [])]:
         for kind, val in full.book.classify((front_text or '').split('\n'), base_dir=str(Path(config["source"]).parent)):
             if kind == "img":
                 validate_image_path(val[0], root)

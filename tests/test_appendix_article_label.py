@@ -17,7 +17,7 @@ class AppendixArticleLabelTests(unittest.TestCase):
         self.assertEqual(texts.count('【附录】'),1)
         self.assertEqual(texts[texts.index('练习一')-1],'【附录】')
         label=next(p for p in doc.paragraphs if p.text=='【附录】')
-        self.assertEqual(label.runs[0].font.size.pt,9)
+        self.assertEqual(label.runs[0].font.size.pt,18)
         self.assertEqual(label.runs[0].font.color.rgb,book.BOOK_COLOR)
         self.assertTrue(label.paragraph_format.keep_with_next)
         self.assertFalse(any('【附录】' in text and '\t' in text for text in texts))

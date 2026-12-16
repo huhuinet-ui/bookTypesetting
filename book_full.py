@@ -11,7 +11,7 @@
   #### 标题：+ 作者：    —— 文章（无作者则省略标题下划线和作者名）
   图片：+ 图片名：       —— 插图 + 图注
 
-成书顺序：扉页 → 前言页 → 目录页 → 正文 → 后记页（前言/目录不显示页码，正文从第 1 页开始；
+成书顺序：扉页 → 前言页 → 目录页 → 正文 → 后记页（前言首页暗码、续页显示页眉页码，目录暗码，正文从第 1 页开始；
 目录里「前言/自序」只列标题、不写页码）。
 目录页码自动计算：完整排版后读取书签的实际页码，复核目录与标题左右位置，分页稳定后才导出。
 改样式：分别去改 book_layout.py 和 book_toc_horizontal.py 顶部参数区。
@@ -166,6 +166,11 @@ def build_body(doc, chapters, first_sec, pad=None, page_map=None, anchors=None):
             book.setup_header(art_sec, pad=pad)
             for i, a in enumerate(ch["articles"]):
                 book.build_article(doc, a, i == 0, recto=_recto(a["title"]), anchor=_tok(a["title"]))
+        for summary in ch.get('summaries', []):
+            section = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
+            remove_page_number_start(section._sectPr)
+            book.setup_header(section, chapter=ch.get('title'), pad=pad)
+            book.add_front_page(doc, summary['title'], summary['text'])
 
 
 def add_front_matter(doc, title, text, anchor=None, show_header=False, pad=None):
@@ -228,11 +233,16 @@ def build_document(data, page_map, pad):
         remove_page_number_start(sec1._sectPr)
         book.clear_header(sec1)
 
-    # 序言接在扉页之后，目录之前，不显示页码。
+    # Front matter counts separately; the title leaf is excluded. Hide only
+    # the opening preface page, like the reference book's silent opening page.
     if data["preface"] is not None:
-        book.clear_header(sec1)
+        set_page_number_start(sec1._sectPr, 1)
+        book.setup_header(sec1, chapter=data["preface_title"], pad=pad)
+        sec1.different_first_page_header_footer = True
+        sec1.first_page_header.is_linked_to_previous = False
         book.add_front_page(doc, data["preface_title"], data["preface"])
         toc_sec = book.add_book_section(doc, WD_SECTION.NEW_PAGE)   # 目录页另起一页
+        toc_sec.different_first_page_header_footer = False
         remove_page_number_start(toc_sec._sectPr)
         book.clear_header(toc_sec)
     else:
@@ -243,6 +253,7 @@ def build_document(data, page_map, pad):
               endmatter_articles={item['key']:item.get('articles',[]) for item in endmatter})
 
     sec2 = book.add_book_section(doc, WD_SECTION.ODD_PAGE)   # 正文第一节：从奇数页(右页)开始，保证正文页码奇偶=物理页奇偶，色块/标题镜像才和页眉一致
+    sec2.different_first_page_header_footer = False
     build_body(doc, chapters, sec2, pad=pad, page_map=page_map, anchors=anchors)
 
     for item in endmatter:
