@@ -213,7 +213,8 @@ def build_document(data, page_map, pad):
     if TITLE_PAGE:
         book.clear_header(sec1)
         remove_page_number_start(sec1._sectPr)
-        if TITLE_PAGE_BG_FOLLOW_THEME:
+        reference_title=book.TITLE_PAGE_STYLE.startswith(('版式二','版式三'))
+        if TITLE_PAGE_BG_FOLLOW_THEME and not reference_title:
             TITLE_PAGE_BACKGROUND(sec1,str(book.BOOK_COLOR))
         book.add_title_page(doc,
                             TITLE_PAGE_TITLE or (data.get("title_page_title") if TITLE_PAGE_FROM_SOURCE else None) or BOOK_NAME,
@@ -224,7 +225,8 @@ def build_document(data, page_map, pad):
         reverse = book.add_book_section(doc, WD_SECTION.NEW_PAGE)
         remove_page_number_start(reverse._sectPr)
         book.clear_header(reverse)
-        TITLE_PAGE_BACKGROUND(reverse, str(book.BOOK_COLOR))
+        if not reference_title:
+            TITLE_PAGE_BACKGROUND(reverse, str(book.BOOK_COLOR))
         blank = doc.add_paragraph()
         blank.paragraph_format.space_before = book.Pt(0)
         blank.paragraph_format.space_after = book.Pt(0)

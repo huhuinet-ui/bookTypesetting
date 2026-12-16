@@ -1728,10 +1728,20 @@ def add_chapter_page(doc, title, intro=None, anchor=None):
 
 TITLE_PAGE_TOP_LINES = 4
 TITLE_PAGE_ALIGN = CENTER
+TITLE_PAGE_STYLE = '版式一：简洁文字'
+TITLE_PAGE_REFERENCE_FONT = '华文行楷'
+TITLE_PAGE_REFERENCE_LINES = ''
+TITLE_PAGE_REFERENCE_BG = '#EEEEFF'
+TITLE_PAGE_POSTER_FONT = '黑体'
+TITLE_PAGE_POSTER_SIZE = 42
+TITLE_PAGE_POSTER_COLOR = '#626262'
 
 
 def add_title_page(doc, title, author="", size=24, text="", background_follows_theme=False):
     """独立扉页：书名与可选作者居中；页眉由调用方置空。"""
+    if TITLE_PAGE_STYLE.startswith(('版式二','版式三')):
+        from title_reference import add_reference_title_page
+        return add_reference_title_page(__import__(__name__),doc,title,author,size,text)
     color = TITLE_PAGE_COLOR if TITLE_PAGE_COLOR is not None else BOOK_COLOR
     if background_follows_theme and TITLE_PAGE_COLOR is None:
         brightness=(BOOK_COLOR[0]*299+BOOK_COLOR[1]*587+BOOK_COLOR[2]*114)/1000

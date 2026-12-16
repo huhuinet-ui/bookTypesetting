@@ -29,6 +29,13 @@ def main():
     full.book.LIST_INDENT = max(1,min(6,float(p.get('listIndent',2))))
     full.book.TITLE_PAGE_TOP_LINES = max(0,min(30,float(p.get('titlePageTopLines',4))))
     full.book.TITLE_PAGE_ALIGN = {'左对齐':full.book.LEFT,'居中':full.book.CENTER,'右对齐':full.book.RIGHT}.get(p.get('titlePageAlign'),full.book.CENTER)
+    full.book.TITLE_PAGE_STYLE = str(p.get('titlePageStyle','版式一：简洁文字'))
+    full.book.TITLE_PAGE_REFERENCE_FONT = str(p.get('titlePageReferenceFont','华文行楷'))
+    full.book.TITLE_PAGE_REFERENCE_LINES = str(p.get('titlePageReferenceLines',''))
+    full.book.TITLE_PAGE_REFERENCE_BG = str(p.get('titlePageReferenceBg','#EEEEFF'))
+    full.book.TITLE_PAGE_POSTER_FONT = str(p.get('titlePagePosterFont','黑体'))
+    full.book.TITLE_PAGE_POSTER_SIZE = float(p.get('titlePagePosterSize',42))
+    full.book.TITLE_PAGE_POSTER_COLOR = str(p.get('titlePagePosterColor','#626262'))
     full.book.CHAPTER1_RULE_ON = p.get('chapter1RuleOn', True) is not False
     full.book.YEAR_SIZE = float(p.get('yearSize', 13))
     full.book.F_YEAR = str(p.get('yearFont', '方正楷体_GBK'))

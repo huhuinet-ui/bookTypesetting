@@ -213,6 +213,13 @@ const FONT_SUGGEST = ["方正清刻本悦宋简体","方正楷体简体","方正
 const GROUPS = [
  { title:"扉页", items:[
    {k:"titlePageOn",l:"在序言前添加扉页",t:"bool",d:true},
+   {k:"titlePageStyle",l:"扉页版式",t:"select",d:"版式一：简洁文字",opts:["版式一：简洁文字","版式二：云朵白框手写书名","版式三：白底大字副标题"]},
+   {k:"titlePageReferenceFont",l:"版式二·手写字体",t:"font",d:"华文行楷"},
+   {k:"titlePageReferenceLines",l:"版式二／三·书名分行（留空自动，每行一段）",t:"textarea",d:""},
+   {k:"titlePageReferenceBg",l:"版式二·浅色背景",t:"color",d:"#EEEEFF"},
+   {k:"titlePagePosterFont",l:"版式三·大字书名字体",t:"font",d:"黑体"},
+   {k:"titlePagePosterSize",l:"版式三·首行书名字号上限",t:"num",d:42,u:"pt",s:0.5,min:10,max:72},
+   {k:"titlePagePosterColor",l:"版式三·书名与副标题颜色",t:"color",d:"#626262"},
    {k:"titlePageFromSource",l:"自动读取书稿开头的标题和正文",t:"bool",d:true},
    {k:"titlePageTitle",l:"扉页标题（留空自动识别）",t:"text",d:""},
    {k:"titlePageText",l:"扉页正文（留空自动读取，支持分段）",t:"textarea",d:""},
@@ -496,7 +503,7 @@ function buildForm(){
     if(g.title==="字体") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">用 {{文字}} 标记特殊字体；单独一行 {{ 开始、}} 结束可标记多段正文。字号跟随正文，可与 **加粗／上色** 叠加。</small></div>`;
     if(g.title==="插图") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">连续两张及以上插图会进入独立图片页，顶部扩展空间参与分页，可容纳更多图片；图片与图注整体不拆页。设为 0 关闭此规则。此分页方式同步应用于预览、PDF 和 Word。</small></div>`;
     if(g.title==="插图") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">整组图片后留白：图注末尾到下一段文字或下一张图片的距离；不控制图片与图注之间的距离。1 pt ≈ 0.35 mm，6 pt 约为 2.1 mm。</small></div>`;
-    if(g.title==="扉页") html+=`<div class="field wide"><small>开启底色跟随后，自动文字会使用深／浅对比色；关闭文字颜色跟随可自选文字颜色。</small></div>`;
+    if(g.title==="扉页") html+=`<div class="field wide"><small>版式一：上方空行、文字对齐和底色跟随控制简洁文字布局。版式二：浅紫底、云朵白框与错位书名；作者显示为圆形标识，正文用于下方短寄语。版式三：白底灰色大字书名，正文作为书名下方的副标题，作者居中置于页底。版式二／三可手动分行书名；副标题和寄语建议使用短句。</small></div>`;
     if(g.title==="前言 / 后记") html+=`<div class="field wide"><label>前言、后记正文字号</label><output id="frontBodySizeInfo">${P.bodySize} pt（与文章正文一致，默认 10.5 pt）</output><small>在「正文」分组调整共用正文字号。</small></div>`;
     if(g.title==="书脊宽度") html+=`<div class="field wide"><output id="spineResult" aria-live="polite">导入书稿并完成排版后自动计算。</output><small style="line-height:1.8;color:#718278">估算公式：补齐后内文页数 ÷ 2 × 单张纸厚度 ＋ 装订附加厚度。纸厚默认 0.1 mm 仅作示例，请按实际纸张或印厂数据填写；不包含封面纸、精装书壳。结果依据网页总页数，Word 分页不同需按其实际页数复核。</small></div>`;
     html += `</div>`;
@@ -1013,6 +1020,8 @@ function buildCSS(){
 .title-page-reverse { page:title-reverse; break-before:page; min-height:1px; }
 .title-page .mark { color:inherit; }
 .title-page { color:${titlePageTextColor()}; padding-top:${Math.max(0,P.titlePageTopLines)*P.bodyLine}pt; text-align:center; font-family:${fontStack(P.fTitle)}; }
+.title-reference-page { padding:0!important; min-height:1px; }
+.title-reference-layout { pointer-events:none; text-align:left; }
 .title-page-name { font-size:${P.titlePageSize}pt; line-height:1.5; margin:0 0 24pt; overflow-wrap:anywhere; }
 .title-page-text { font-family:${fontStack(P.fBody)}; font-size:${P.bodySize}pt; text-align:justify; margin-top:24pt; }
 .title-page,.title-page-text,.title-page .para { text-align:${({'左对齐':'left','居中':'center','右对齐':'right'})[P.titlePageAlign]||'center'}; }
@@ -1421,12 +1430,70 @@ function renderTitlePageText(text){
     return `<div style="text-align:center;margin:12pt 0 0;break-inside:avoid"><img src="${escAttr(info.url)}" style="max-width:${width}mm;max-height:${available/images.length}mm;width:auto;height:auto;vertical-align:top">${value.caption?`<div style="font-size:${P.captionSize}pt;line-height:1.4">${esc(value.caption)}</div>`:''}</div>`;
   }).join('');
 }
+function referenceTitleLines(title){
+  const custom=String(P.titlePageReferenceLines||'').split(/\n/).map(s=>s.trim()).filter(Boolean);
+  if(custom.length)return custom;
+  const parts=String(title).match(/[^，,：:；;！？!?]+[，,：:；;！？!?]?/g)||[String(title)];
+  return parts.flatMap(part=>{const chars=Array.from(part),out=[];for(let i=0;i<chars.length;i+=8)out.push(chars.slice(i,i+8).join(''));return out;});
+}
+function renderReferenceTitlePage(){
+  const d=parsedData,title=P.titlePageTitle||(P.titlePageFromSource&&d.titlePageTitle)||BOOK_NAME;
+  const lines=referenceTitleLines(title),W=P.pageW*72/25.4,H=P.pageH*72/25.4;
+  if(String(P.titlePageStyle).startsWith('版式三'))return renderPosterTitlePage(title,lines,W,H);
+  const font=escAttr(fontStack(P.titlePageReferenceFont||'华文行楷'));
+  const color=P.titlePageColorFollowTheme===false?hexColor(P.titlePageColor):'#20251c';
+  const at=(x,y,w,h,extra='')=>`position:absolute;left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%;${extra}`;
+  let html='';
+  for(const [x,y,w,h] of [[.30,.19,.36,0],[.66,.19,0,.13],[.66,.51,0,.21],[.30,.58,0,.14],[.30,.72,.36,0]])
+    html+=`<div style="${at(x,y,w,h,'background:white;min-width:.9pt;min-height:.9pt;')}"></div>`;
+  const cloud='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" width="100%" height="100%" preserveAspectRatio="none"><path fill="#f8fbf9" d="M75 310 C5 300 0 210 70 185 C60 105 145 60 210 85 C250 0 365 0 420 70 C490 30 575 65 590 130 C670 100 740 140 750 195 C850 155 955 205 930 285 C1000 320 965 390 885 370 C650 400 280 370 75 310 Z"/></svg>';
+  for(const [x,y,w,h] of [[.72,.16,.23,.065],[.25,.45,.09,.038],[0,.85,.08,.055]])html+=`<div style="${at(x,y,w,h)}">${cloud}</div>`;
+  for(const [x,y] of [[.69,.40],[.24,.535]])html+=`<svg style="${at(x,y,.045,.015)}" viewBox="0 0 1000 400" preserveAspectRatio="none"><path d="M0 220 C150 90 320 90 500 260 C660 60 840 60 1000 200" fill="none" stroke="white" stroke-width="45"/></svg>`;
+  const pitch=Math.min(H*.085,H*.30/Math.max(1,lines.length));
+  lines.forEach((line,i)=>{
+    const indent=[0,.14,.10][i%3],width=W*(.50-indent);
+    const size=Math.max(1,Math.min(P.titlePageSize,pitch/1.5,Math.floor(width*.94/Math.max(1,Array.from(line).length)*2)/2));
+    html+=`<div class="title-reference-name" style="${at(.26+indent,.27+i*pitch/H,.50-indent,pitch*1.15/H)}font-family:${font};font-size:${size}pt;line-height:1.4;color:${color};white-space:nowrap;">${esc(line)}</div>`;
+  });
+  if(P.titlePageAuthor.trim()){
+    const name=P.titlePageAuthor.trim().replace(/[/／\s]*著$/,''),size=Math.min(10,W*.10/Math.max(3,Array.from(name).length)/1.1);
+    html+=`<div class="title-reference-author" style="${at(.43,.69,.10,W*.10/H)}background:#ffeb00;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-family:${font};font-size:${size}pt;line-height:1.4;font-weight:bold;color:${color};"><span>${esc(name)}<br>著</span></div>`;
+  }
+  const text=P.titlePageText||(P.titlePageFromSource?d.titlePageText:'')||'';
+  const items=classify(text.split('\n'),false),notes=items.filter(([k])=>k!=='img').map(([,v])=>typeof v==='object'?v.text:String(v)).join('\n');
+  const width=W*.36,height=H*.16,estimated=notes.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(Array.from(line).length/Math.max(1,width/(P.bodySize*1.3)))),0);
+  const noteSize=Math.max(1,Math.min(P.bodySize*1.3,height/Math.max(1,estimated)/1.4));
+  if(notes)html+=`<div class="title-reference-note" style="${at(.46,.79,.36,.16)}font-family:${font};font-size:${noteSize}pt;line-height:1.4;text-align:center;white-space:pre-wrap;color:${color};">${esc(notes)}</div>`;
+  const images=items.filter(([k])=>k==='img');
+  images.forEach(([,image],index)=>{const info=imgInfo.get(image.path);if(info)html+=`<div style="${at(.08,.69+index*.10/Math.max(1,images.length),.20,.10/Math.max(1,images.length))}"><img src="${escAttr(info.url)}" style="max-width:100%;max-height:calc(100% - ${image.caption?'10pt':'0pt'});object-fit:contain">${image.caption?`<div style="font-size:7pt">${esc(image.caption)}</div>`:''}</div>`;});
+  return html;
+}
+function renderPosterTitlePage(title,lines,W,H){
+  const color=hexColor(P.titlePagePosterColor),font=escAttr(fontStack(P.titlePagePosterFont||'黑体'));
+  const at=(x,y,w,h)=>`position:absolute;left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%;`;
+  let html=`<div style="position:absolute;inset:0;border:.35pt solid #aaaaaa;box-sizing:border-box;"></div>`;
+  let y=H*.23;const budget=H*.19,scale=Math.min(1,budget/(P.titlePagePosterSize*1.1*(1+Math.max(0,lines.length-1)*.72)));
+  lines.forEach((line,i)=>{
+    const size=Math.max(1,Math.min(P.titlePagePosterSize*(i? .72:1)*scale,Math.floor(W*.58*.96/Math.max(1,Array.from(line).length)*2)/2));
+    html+=`<div class="title-reference-name" style="${at(.21,y/H,.58,size*1.1/H)}font-family:${font};font-size:${size}pt;font-weight:bold;line-height:1.1;text-align:center;white-space:nowrap;color:${color};">${esc(line)}</div>`;
+    y+=size*1.1;
+  });
+  const text=P.titlePageText||(P.titlePageFromSource?parsedData.titlePageText:'')||'';
+  const items=classify(text.split('\n'),false),notes=items.filter(([k])=>k!=='img').map(([,v])=>typeof v==='object'?v.text:String(v)).join('\n');
+  const chars=Math.max(1,...notes.split('\n').map(s=>Array.from(s).length));
+  const size=Math.max(1,Math.min(12.5,W*.72/(chars*1.3),H*.24/Math.max(1,notes.split('\n').length)/1.6));
+  if(notes)html+=`<div class="title-reference-note" style="${at(.14,.435,.72,.24)}font-family:${escAttr(fontStack(P.fBody))};font-size:${size}pt;letter-spacing:${size*.3}pt;line-height:1.6;text-align:center;white-space:pre-wrap;color:${color};">${esc(notes)}</div>`;
+  if(P.titlePageAuthor)html+=`<div class="title-reference-author" style="${at(.15,.86,.70,.06)}font-family:${escAttr(fontStack(P.fBody))};font-size:${Math.min(10.5,W*.70/Math.max(1,Array.from(P.titlePageAuthor).length))}pt;line-height:1.4;text-align:center;color:${color};">${esc(P.titlePageAuthor)}</div>`;
+  const images=items.filter(([k])=>k==='img');
+  images.forEach(([,image],index)=>{const info=imgInfo.get(image.path);if(info)html+=`<div style="${at(.35,.68+index*.16/Math.max(1,images.length),.30,.16/Math.max(1,images.length))}"><img src="${escAttr(info.url)}" style="max-width:100%;max-height:calc(100% - ${image.caption?'10pt':'0pt'});object-fit:contain">${image.caption?`<div style="font-size:7pt;text-align:center">${esc(image.caption)}</div>`:''}</div>`;});
+  return html;
+}
 function renderBook(){
   const d = parsedData;
   const out = []; let firstEl = true;
   if(P.titlePageOn){
     const titleText=P.titlePageText || (P.titlePageFromSource?d.titlePageText:"");
-    out.push(`<div class="title-page"><div class="title-page-name">${esc(P.titlePageTitle || (P.titlePageFromSource && d.titlePageTitle) || BOOK_NAME)}</div>${P.titlePageAuthor?`<div class="title-page-author">${esc(P.titlePageAuthor)}</div>`:""}${titleText?`<div class="title-page-text">${renderTitlePageText(titleText)}</div>`:""}</div>`);
+    out.push(/^版式[二三]/.test(String(P.titlePageStyle))?'<div class="title-page title-reference-page"></div>':`<div class="title-page"><div class="title-page-name">${esc(P.titlePageTitle || (P.titlePageFromSource && d.titlePageTitle) || BOOK_NAME)}</div>${P.titlePageAuthor?`<div class="title-page-author">${esc(P.titlePageAuthor)}</div>`:""}${titleText?`<div class="title-page-text">${renderTitlePageText(titleText)}</div>`:""}</div>`);
     firstEl=false;
     out.push('<div class="title-page-reverse" aria-hidden="true"></div>');
   }
@@ -1734,8 +1801,13 @@ function decoratePage(pg, i, bodyStart, tocIndex=-1){
   }
   if(P.cropMarks) addCropMarks(sheet);
   const isRight = pageIsRight(pg);
-  if(pg.querySelector('.title-page') && P.titlePageBgFollowTheme!==false)sheet.style.background=hexColor(P.bookColor);
-  if(pg.querySelector('.title-page-reverse'))sheet.style.background=hexColor(P.bookColor);
+  if(pg.querySelector('.title-reference-page')){
+    sheet.style.background=String(P.titlePageStyle).startsWith('版式三')?'#FFFFFF':P.titlePageReferenceBg||'#EEEEFF';
+    const cover=document.createElement('div');cover.className='title-reference-layout';
+    cover.style.cssText=`position:absolute;left:${printInset()}mm;top:${printInset()}mm;width:${P.pageW}mm;height:${P.pageH}mm;`;
+    cover.innerHTML=renderReferenceTitlePage();sheet.appendChild(cover);
+  }else if(pg.querySelector('.title-page') && P.titlePageBgFollowTheme!==false)sheet.style.background=hexColor(P.bookColor);
+  if(pg.querySelector('.title-page-reverse'))sheet.style.background=/^版式[二三]/.test(String(P.titlePageStyle))?'#FFFFFF':hexColor(P.bookColor);
   if(isIllustratedToc() && pg.querySelector(".toc-illustrated")){
     sheet.style.background="#faf8f2";
     // Both columns have the same width; move only the continued TOC content,
