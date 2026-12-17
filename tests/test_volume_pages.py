@@ -16,6 +16,40 @@ from word_chapters import install_chapters
 
 
 class VolumeTypographyTests(unittest.TestCase):
+    def test_divider_without_number_or_without_title_has_no_empty_heading(self):
+        for label, expected in [('成长纪事', ['成长纪事', '居中引言。']),
+                                ('上篇', ['上篇', '居中引言。']),
+                                ('下篇：向远方去', ['下篇', '向远方去', '居中引言。'])]:
+            with self.subTest(label=label):
+                volume=book.parse_volume_heading(label,0)
+                volume['intro']='居中引言。'
+                doc=Document()
+                book.add_volume_page(doc,volume,anchor='part_start')
+                stream=io.BytesIO();doc.save(stream);stream.seek(0)
+                saved=Document(stream)
+                self.assertEqual([p.text for p in saved.paragraphs],expected)
+                self.assertTrue(all(p.alignment==book.CENTER for p in saved.paragraphs))
+                self.assertEqual(saved.paragraphs[0]._p.find(qn('w:bookmarkStart')).get(qn('w:name')),'part_start')
+                self.assertEqual(saved.paragraphs[-2].paragraph_format.space_after.pt,0)
+                self.assertEqual(saved.paragraphs[-1].paragraph_format.space_before.pt,18)
+                self.assertEqual(saved.paragraphs[0].runs[0].font.size.pt,
+                                 book.VOLUME_NUMBER_SIZE if volume['number'] else book.VOLUME_TITLE_SIZE)
+
+    def test_volume_introduction_is_editable_centered_below_title(self):
+        with patch.object(book,'VOLUME_INTRO_SIZE',14):
+            doc=Document()
+            book.add_volume_page(doc,{'number':'卷一','title':'回望来路','intro':'第一行引言。\n第二行引言。'})
+        stream=io.BytesIO();doc.save(stream);stream.seek(0)
+        saved=Document(stream)
+        self.assertEqual([p.text for p in saved.paragraphs],['卷一','回望来路','第一行引言。','第二行引言。'])
+        self.assertTrue(saved.paragraphs[1].paragraph_format.keep_with_next)
+        self.assertEqual(saved.paragraphs[2].paragraph_format.space_before.pt,18)
+        for p in saved.paragraphs[2:]:
+            self.assertEqual(p.alignment,book.CENTER)
+            self.assertEqual(p.runs[0].font.size.pt,14)
+            self.assertEqual(p.paragraph_format.line_spacing,1.5)
+            self.assertEqual(p.runs[0]._element.rPr.rFonts.get(qn('w:eastAsia')),book.F_CHAPTER_INTRO)
+
     def test_default_number_and_title_are_22pt_with_multiple_spacing(self):
         self.assertEqual(book.VOLUME_NUMBER_SIZE, 22)
         self.assertEqual(book.VOLUME_TITLE_SIZE, 22)

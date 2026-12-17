@@ -27,13 +27,8 @@
       return lines;
     });
   }
-  async function prepare(fragment,params,css,engineSource){
-    params={...params};
-    const toc=fragment.querySelector('.toc-reference-wrap');
-    if(!toc || params.toc1AutoCompact===false || !(params.toc1ChapterBefore+params.toc1ChapterAfter>0) || !toc.querySelector('.toc-section-title'))return null;
-    // Paged.js consumes styles and keeps page observers. Every trial gets a
-    // separate document; the real book is paginated once, with pristine CSS.
-    const measure=async ratio=>{
+  // Shared, isolated trial pagination. Never consume the real source or styles.
+  async function measure(sourceNode,css,engineSource,inspect=countPages){
       const frame=document.createElement('iframe');
       frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;
       frame.style.cssText='position:absolute;left:-100000px;top:0;width:1200px;height:1000px;visibility:hidden;border:0;';
@@ -44,21 +39,28 @@
         doc.open();doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');doc.close();
         view.PagedConfig={auto:false};
         const script=doc.createElement('script');script.textContent=engineSource;doc.head.appendChild(script);
-        const source=doc.createDocumentFragment(),clone=doc.importNode(toc,true);
-        clone.classList.remove('break-page');apply(clone,params,ratio);source.appendChild(clone);
+        const source=doc.createDocumentFragment(),clone=doc.importNode(sourceNode,true);
+        clone.classList.remove('break-page');source.appendChild(clone);
         const output=doc.createElement('div');doc.body.appendChild(output);
         await Promise.race([
           new view.Paged.Previewer().preview(source,[{'toc-preflight.css':css}],output),
-          new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('目录试排超时')),10000);})
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('分页试排超时')),30000);})
         ]);
-        return countPages(output,view);
+        return inspect(output,view);
       }finally{clearTimeout(timer);frame.remove();}
-    };
-    const result=await plan(measure);
+  }
+  async function prepare(fragment,params,css,engineSource){
+    params={...params};
+    const toc=fragment.querySelector('.toc-reference-wrap');
+    if(!toc || params.toc1AutoCompact===false || !(params.toc1ChapterBefore+params.toc1ChapterAfter>0) || !toc.querySelector('.toc-section-title'))return null;
+    const result=await plan(ratio=>{
+      const clone=toc.cloneNode(true);apply(clone,params,ratio);
+      return measure(clone,css,engineSource);
+    });
     if(result.ratio<1)apply(toc,params,result.ratio);
     return result;
   }
-  const api={plan,sparse,apply,countPages,prepare};
+  const api={plan,sparse,apply,countPages,measure,prepare};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.TocPagination=api;
 })(globalThis);

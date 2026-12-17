@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import shutil
 from word_toc_spacing import SCRIPT as TOC_SPACING_SCRIPT
+from word_article_spacing import SCRIPT as BODY_SPACING_SCRIPT
 
 
 SCRIPT = r'''
@@ -168,6 +169,8 @@ try {
             $document.Repaginate()
         }
     }
+    $stage = '优化正文篇末分页'
+    if (Optimize-BodyEndings $document $config.bookmarks) { $changed=$true }
     $stage = '优化目录章节留白'
     $tocSpacingRatio = Optimize-TocSpacing $document
     if ($tocSpacingRatio -lt 1) { $changed = $true }
@@ -201,7 +204,7 @@ try {
 }
 '''
 
-SCRIPT = SCRIPT.replace('# TOC spacing helpers', TOC_SPACING_SCRIPT)
+SCRIPT = SCRIPT.replace('# TOC spacing helpers', TOC_SPACING_SCRIPT + BODY_SPACING_SCRIPT)
 
 
 class OfficeAutomationError(RuntimeError):

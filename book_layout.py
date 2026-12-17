@@ -191,8 +191,9 @@ SUBTITLE_BG_COLOR = "FFF2CC"
 # 小标题是否加粗。True=加粗左对齐（和正文同字号 9 磅）。
 
 # ---- 章节页（篇章页）----
-VOLUME_NUMBER_SIZE = 22       # 卷页卷序号字号（磅）
-VOLUME_TITLE_SIZE = 22        # 卷页卷名称字号（磅）
+VOLUME_NUMBER_SIZE = 22       # 分篇页序号字号（磅）
+VOLUME_TITLE_SIZE = 22        # 分篇页名称字号（磅）
+VOLUME_INTRO_SIZE = 12        # 分篇页引言字号（磅）
 CHAPTER_SIZE = 18
 # 章节名字号（磅）：14 磅，和文章标题一样大。
 CHAPTER_TOP_LINES = 8
@@ -1170,9 +1171,23 @@ def _classify_poem(lines, base_dir=None):
 
 
 def parse_volume_heading(label, index):
-    match = re.match(r"^((?:第)?[一二三四五六七八九十百零〇两\d]+卷|卷[一二三四五六七八九十百零〇两\d]+)[\s　:：、.．—-]*(.*)$", label)
-    return {"id": index, "number": match[1] if match else "卷" + str(index + 1),
+    # Keep the manuscript's divider name; an unnumbered heading stays unnumbered.
+    match = re.match(r"^((?:第)?[一二三四五六七八九十百零〇两\d]+(?:部分|卷|篇|部)|(?:卷|篇|部)[一二三四五六七八九十百零〇两\d]+|[上中下](?:部分|卷|篇|部))[\s　|｜:：、.．—–-]*(.*)$", label)
+    return {"id": index, "number": match[1] if match else "",
             "title": match[2] if match else label, "label": label}
+
+
+def read_volume_intro(lines, start):
+    """Read a volume's introduction without consuming its next heading."""
+    intro_lines=[]
+    while start < len(lines) and not re.match(r'^#{1,6}(?:\s|$)', lines[start].strip()):
+        intro_lines.append(re.sub(r'^(?:>\s*)+', '', lines[start].strip()))
+        start+=1
+    while intro_lines and not intro_lines[0]:intro_lines.pop(0)
+    while intro_lines and not intro_lines[-1]:intro_lines.pop()
+    if intro_lines:
+        intro_lines[0]=re.sub(r'^(?:\*\*|__)?(?:分篇引言|卷页引言|卷引言|篇引言|卷简介|篇简介|简介|引言|导语)(?:\*\*|__)?(?:\s*[:：]\s*|\s+|$)(?:\*\*|__)?\s*', '', intro_lines[0])
+    return '\n'.join(intro_lines).strip() or None,start
 
 
 def read_article_metadata(lines, start=0):
@@ -1272,8 +1287,8 @@ def parse_book(src=None):
         # 卷用二级标题表示，章节编号不因新卷而重置。
         if re.match(r"^##\s+", s):
             volume = parse_volume_heading(re.sub(r"^##\s+", "", s).strip(), len(volumes))
+            volume['intro'],i=read_volume_intro(raw,i+1)
             volumes.append(volume)
-            i += 1
             continue
         # 章节（### 且不是 ####）
         if s.startswith("###") and not s.startswith("####"):
@@ -1535,6 +1550,7 @@ def build_article(doc, art, first, recto=True, anchor=None):
     page_h_pt = (PAGE_H - M_TOP - M_BOT) * 72 / 25.4
     img_max_w = image_max_width_cm()
     body_paragraph_start = len(doc.paragraphs)
+    body_prose=[]
     for kind, text in picture_page_items(doc, art["items"]):
         if kind=='table':
             add_manuscript_table(doc,text);continue
@@ -1566,14 +1582,23 @@ def build_article(doc, art, first, recto=True, anchor=None):
             if art.get('appendix_article'):
                 protect_appendix_paragraph(p, text)
             add_body_para(p, text)
+            body_prose.append(p)
         elif kind == "palt":
             set_para(p, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
             if art.get('appendix_article'):
                 protect_appendix_paragraph(p, text)
             add_body_para(p, text, cn=F_BODY_ALT)
+            body_prose.append(p)
         else:  # num
             set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
             R(p, text, cn=F_BODY, size=BODY_SIZE)
+
+    if (anchor and WIDOW_CONTROL and not art.get('appendix_article') and body_prose
+            and art['items'][-1][0] in ('p','palt')):
+        add_anchor(doc.paragraphs[body_paragraph_start],anchor+'_bdy_start')
+        add_anchor(body_prose[-1],anchor+'_bdy_end')
+        for index,paragraph in enumerate(body_prose):
+            add_anchor(paragraph,anchor+'_bdy_p_'+str(index))
 
     if (anchor and art.get('appendix_article') and len(doc.paragraphs) > body_paragraph_start
             and not any(kind in ('img', 'table', 'quote') for kind, _ in art['items'])):
@@ -1632,20 +1657,31 @@ def add_volume_background(section):
 
 def add_volume_page(doc, volume, anchor=None):
     """One editable volume divider; section boundaries provide the page breaks."""
+    number, title = volume.get('number', ''), volume.get('title', '')
     p = doc.add_paragraph()
-    set_para(p, CENTER, 0, 18)
+    set_para(p, CENTER, 0, 18 if number and title else 0)
     p.paragraph_format.line_spacing = 1.5  # Multiple, not a fixed 1.5 pt line height.
-    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_with_next = bool(number and title)
     p.paragraph_format.keep_together = True
     p.paragraph_format.space_before = Mm(max(0, PAGE_H * .30 - M_TOP))
-    R(p, volume["number"], cn=F_CHAPTER_NUMBER, size=VOLUME_NUMBER_SIZE)
+    R(p, number or title, cn=F_CHAPTER_NUMBER if number else F_CHAPTER_TITLE,
+      size=VOLUME_NUMBER_SIZE if number else VOLUME_TITLE_SIZE)
     add_anchor(p, anchor)
-    if volume.get("title"):
+    if number and title:
         p = doc.add_paragraph()
         set_para(p, CENTER, 0, 0)
         p.paragraph_format.line_spacing = 1.5
         p.paragraph_format.keep_together = True
         R(p, volume["title"], cn=F_CHAPTER_TITLE, size=VOLUME_TITLE_SIZE)
+    intro=volume.get('intro')
+    if intro:
+        p.paragraph_format.keep_with_next=True
+        for index,line in enumerate(intro.split('\n')):
+            ip=doc.add_paragraph()
+            set_para(ip,CENTER,18 if index==0 else 0,6)
+            ip.paragraph_format.line_spacing=1.5
+            ip.paragraph_format.keep_together=True
+            R(ip,line,cn=F_CHAPTER_INTRO,size=VOLUME_INTRO_SIZE)
 
 
 CHAPTER1_RULE_ON = True

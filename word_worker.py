@@ -36,6 +36,7 @@ def main():
     full.book.TITLE_PAGE_POSTER_FONT = str(p.get('titlePagePosterFont','黑体'))
     full.book.TITLE_PAGE_POSTER_SIZE = float(p.get('titlePagePosterSize',42))
     full.book.TITLE_PAGE_POSTER_COLOR = str(p.get('titlePagePosterColor','#626262'))
+    full.book.VOLUME_INTRO_SIZE = max(6,min(30,float(p.get('volumeIntroSize',12))))
     full.book.CHAPTER1_RULE_ON = p.get('chapter1RuleOn', True) is not False
     full.book.YEAR_SIZE = float(p.get('yearSize', 13))
     full.book.F_YEAR = str(p.get('yearFont', '方正楷体_GBK'))

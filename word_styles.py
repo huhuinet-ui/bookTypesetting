@@ -61,8 +61,10 @@ def install_styles(full, params, artwork):
                     mark(p,'row')
                     pf.space_before=Pt(24*scale);pf.space_after=Pt(14*scale)
                     pf.line_spacing=Pt(23*scale);pf.keep_with_next=True
-                    full.toc.R(p,volume['number'],12.4*scale,bold=True)
-                    if volume['title']: full.toc.R(p,'  '+volume['title'],15.5*scale,bold=True)
+                    # Word stores font sizes in half-points; use the closest to 12.4 pt.
+                    volume_size=round(12.4*2)/2
+                    if volume['number']: full.toc.R(p,volume['number'],volume_size,bold=True)
+                    if volume['title']: full.toc.R(p,('  ' if volume['number'] else '')+volume['title'],volume_size,bold=True)
                     border=OxmlElement('w:pBdr');bottom=OxmlElement('w:bottom')
                     for key,value in [('val','single'),('sz','5'),('space','6'),('color',str(params.get('bookColor','#DEB887')).lstrip('#'))]:
                         bottom.set(qn('w:'+key),value)

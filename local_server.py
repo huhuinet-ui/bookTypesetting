@@ -109,6 +109,7 @@ class Handler(BaseHTTPRequestHandler):
         allowed = {'/': '排版工具.html', '/排版工具.html': '排版工具.html', '/word-export.js': 'word-export.js', '/word-import.js': 'word-import.js', '/project-format.js': 'project-format.js', '/project-settings.js': 'project-settings.js', '/appendix-pagination.js': 'appendix-pagination.js'}
         allowed['/title-fit.js'] = 'title-fit.js'
         allowed['/toc-pagination.js'] = 'toc-pagination.js'
+        allowed['/article-pagination.js'] = 'article-pagination.js'
         if path.startswith('/vendor/') and Path(path).name in {'html-to-image-1.11.13.js', 'pdf-lib-1.17.1.min.js'}:
             name = path.lstrip('/')
         else:
