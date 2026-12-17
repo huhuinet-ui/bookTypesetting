@@ -6,12 +6,21 @@ from docx.oxml.ns import qn
 
 def install_styles(full, params, artwork):
     book = full.book
+    toc_style=str(params.get('tocStyle',''))
+    illustrated='年轮枝叶' in toc_style or toc_style=='版式三'
+    vertical='竖排章节' in toc_style or toc_style=='版式四'
     if not params.get('chapterStyle', '版式一').startswith('版式一'):
         from word_chapters import install_chapters
         install_chapters(full, params, artwork)
 
-    if params.get('tocStyle', '').startswith('版式二'):
+    if not illustrated and not vertical:
         def build_toc(doc, chapters, page_map, pad=None, preface_title=None, afterword=None, appendices=None, endmatter_order=None, endmatter_articles=None):
+            marker_index=0
+            def mark(paragraph,kind):
+                nonlocal marker_index
+                if params.get('toc1AutoCompact',True) is not False:
+                    book.add_anchor(paragraph,'toc1_'+kind+'_'+str(marker_index))
+                    marker_index+=1
             # Match the browser's dedicated reference-TOC page margins.
             section=doc.sections[-1]
             section.top_margin=Mm((book.PAGE_H+2*book.page_inset())*.185)
@@ -22,7 +31,7 @@ def install_styles(full, params, artwork):
             scale=(book.PAGE_W+2*book.page_inset())/(484.724*25.4/72)
             row_size=float(params.get("tocEntrySize", 10))
             chapter_size=float(params.get("chapterTocSize", 14))
-            row_pitch=max(20*scale, row_size*1.3)
+            row_pitch=max(row_size*1.1, max(20*scale, row_size*1.3)*max(1,min(3,float(params.get("entrySpacing",1.2))))/1.2)
             page_shift=max(0,min(20,float(params.get("toc2PageShiftLeft",8))))
             title_size=float(params.get("tocTitleSize", 12))
             # Two explicit compact paragraphs avoid Word expanding a soft line break
@@ -49,6 +58,7 @@ def install_styles(full, params, artwork):
                 volume = chapter.get('volume')
                 if volume and volume is not last_volume:
                     p=doc.add_paragraph();pf=p.paragraph_format
+                    mark(p,'row')
                     pf.space_before=Pt(24*scale);pf.space_after=Pt(14*scale)
                     pf.line_spacing=Pt(23*scale);pf.keep_with_next=True
                     full.toc.R(p,volume['number'],12.4*scale,bold=True)
@@ -61,9 +71,11 @@ def install_styles(full, params, artwork):
                 indent_pt=10*scale if volume else 0
                 if chapter['title'] is not None:
                     p=doc.add_paragraph();pf=p.paragraph_format
-                    pf.space_before=Pt(20*scale);pf.space_after=Pt(17*scale);pf.line_spacing=Pt(max(19*scale, chapter_size*1.3))
+                    pf.space_before=Pt(max(0,min(100,float(params.get("toc1ChapterBefore",20*scale)))));pf.space_after=Pt(max(0,min(100,float(params.get("toc1ChapterAfter",17*scale)))));pf.line_spacing=Pt(max(19*scale, chapter_size*1.3))
                     pf.keep_with_next=True
                     pf.left_indent=Pt(indent_pt)
+                    mark(p,'gap')
+                    pf.keep_together=True
                     is_afterword=chapter.get('toc_key')=='__book_afterword__' or chapter['title'].startswith('致谢')
                     heading_size=row_size if is_afterword else chapter_size
                     if is_afterword:
@@ -111,6 +123,7 @@ def install_styles(full, params, artwork):
                         run.font.size=Pt(9*scale);run.bold=True;run.italic=True
                     else:
                         titlep,meta=paragraphs
+                    mark(titlep,'row')
                     full.toc.R(titlep,article['title'],row_size)
                     # Leave the same 8 pt breathing room as the preview's flex gap.
                     titlep.paragraph_format.right_indent=Pt(max(0,min(30,float(params.get("tocTitleMetaGap",8)))))
@@ -134,10 +147,10 @@ def install_styles(full, params, artwork):
             return original_body(doc,chapters,first_sec,*args,**kwargs)
         full.build_body=body_with_margins
 
-    if params.get('tocStyle', '').startswith('版式三'):
+    if illustrated:
         from word_toc_illustrated import install_illustrated_toc
         install_illustrated_toc(full, params)
 
-    if params.get("tocStyle", "").startswith("版式四"):
+    if vertical:
         from word_toc_vertical import install_vertical_toc
         install_vertical_toc(full, params)

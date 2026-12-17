@@ -199,7 +199,7 @@ body { display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
 <script>
 window.PagedConfig = { auto:false };
 </script>
-<script>
+<script id="pagedEngine">
 /**
  * @license Paged.js v0.4.3 | MIT | https://gitlab.coko.foundation/pagedjs/pagedjs
  */
@@ -365,18 +365,21 @@ const GROUPS = [
    {k:"pad",l:"页码补零位数（按最大页码自动计算）",t:"num",d:2,u:"位",s:1,min:1,max:4},
  ]},
  { title:"目录", items:[
-   {k:"tocStyle",l:"目录版式",t:"select",d:"版式二：分章序号+作者页码",opts:["版式一：简洁目录","版式二：分章序号+作者页码","版式三：年轮枝叶+右侧层级目录","版式四：竖排章节+标题页码"]},
-   {k:"tocTitleWidthPercent",l:"版式2·标题区域占比",t:"num",d:90,u:"%",s:1,min:30,max:90},
-   {k:"tocTitleMetaGap",l:"版式2·标题与作者间隔",t:"num",d:8,u:"pt",s:1,min:0,max:30},
-   {k:"tocShowSequence",l:"版式2·显示文章序号",t:"bool",d:false},
-   {k:"toc2PageShiftLeft",l:"版式2·作者页码列左移",t:"num",d:8,u:"mm",s:0.5,min:0,max:20},
-   {k:"toc3ShiftLeft",l:"版式3·目录内容左移",t:"num",d:5,u:"mm",s:0.5,min:0,max:20},
-   {k:"toc3ExtraWidth",l:"版式3·目录栏加宽",t:"num",d:5,u:"mm",s:0.5,min:0,max:20},
+   {k:"tocStyle",l:"目录版式",t:"select",d:"版式一：分章序号+作者页码",opts:["版式一：分章序号+作者页码","版式二：年轮枝叶+右侧层级目录","版式三：竖排章节+标题页码"]},
+   {k:"tocTitleWidthPercent",l:"版式1·标题区域占比",t:"num",d:90,u:"%",s:1,min:30,max:90},
+   {k:"tocTitleMetaGap",l:"版式1·标题与作者间隔",t:"num",d:8,u:"pt",s:1,min:0,max:30},
+   {k:"tocShowSequence",l:"版式1·显示文章序号",t:"bool",d:false},
+   {k:"toc2PageShiftLeft",l:"版式1·作者页码列左移",t:"num",d:8,u:"mm",s:0.5,min:0,max:20},
+   {k:"toc3ShiftLeft",l:"版式2·目录内容左移",t:"num",d:5,u:"mm",s:0.5,min:0,max:20},
+   {k:"toc3ExtraWidth",l:"版式2·目录栏加宽",t:"num",d:5,u:"mm",s:0.5,min:0,max:20},
    {k:"tocTitle",l:"目录大标题",t:"text",d:"目录"},
    {k:"tocTitleSize",l:"大标题字号",t:"num",d:12,u:"pt",s:0.5,min:6,max:40},
    {k:"tocEntrySize",l:"条目字号",t:"num",d:9.5,u:"pt",s:0.5,min:6,max:30},
    {k:"chapterTocSize",l:"章节条目字号",t:"num",d:10,u:"pt",s:0.5,min:6,max:30},
    {k:"chapterTocBold",l:"章节条目加粗",t:"bool",d:true},
+   {k:"toc1AutoCompact",l:"版式1·自动收紧不足三行的目录页",t:"bool",d:true},
+   {k:"toc1ChapterBefore",l:"版式1·章节条目上方留白",t:"num",d:19.4,u:"pt",s:0.5,min:0,max:100},
+   {k:"toc1ChapterAfter",l:"版式1·章节条目下方留白（至首篇文章）",t:"num",d:16.4,u:"pt",s:0.5,min:0,max:100},
    {k:"articleIndentPt",l:"文章条目缩进",t:"num",d:24,u:"pt",s:1,min:0,max:100},
    {k:"entrySpacing",l:"条目行距倍数",t:"num",d:1.2,u:"",s:0.1,min:1,max:3},
    {k:"tocLeader",l:"标题页码间填充",t:"select",d:"空白",opts:["空白","点线","短横线"]},
@@ -499,7 +502,7 @@ function buildForm(){
     }
     if(g.title==="书籍主色调") html+=`<div class="field wide theme-history"><label>最近使用的主题色</label><div id="themeHistoryColors" class="theme-history-colors" role="group" aria-label="历史主题色"></div><small id="themeHistoryNote"></small></div>`;
     if(g.title==="章节页（篇章页）") html+=`<div class="field wide"><small>版式二标题颜色自动跟随「书籍主色调」，无需单独设置。版式3–7的章节名称过长时自动缩小至单行，标题字号为上限，预览、PDF与Word同步适配。</small></div>`;
-    if(g.title==="目录") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">版式二：提高标题区域占比、减小标题与作者间隔，可减少长标题换行。例如将占比从 66% 调至 75% 或 80%。作者与页码使用剩余宽度；显示序号时，序号也从标题区域占用空间。</small></div>`;
+    if(g.title==="目录") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">条目行距倍数适用于版式一、二；版式一默认 1.2 保留参考行距，调小更紧凑、调大更宽松，章节标题间距由「版式1·章节条目上方／下方留白」独立控制，单位为实际 pt，设为 0 可取消额外留白。版式一：提高标题区域占比、减小标题与作者间隔，可减少长标题换行。例如将占比从 66% 调至 75% 或 80%。作者与页码使用剩余宽度；显示序号时，序号也从标题区域占用空间。</small></div>`;
     if(g.title==="字体") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">用 {{文字}} 标记特殊字体；单独一行 {{ 开始、}} 结束可标记多段正文。字号跟随正文，可与 **加粗／上色** 叠加。</small></div>`;
     if(g.title==="插图") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">连续两张及以上插图会进入独立图片页，顶部扩展空间参与分页，可容纳更多图片；图片与图注整体不拆页。设为 0 关闭此规则。此分页方式同步应用于预览、PDF 和 Word。</small></div>`;
     if(g.title==="插图") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">整组图片后留白：图注末尾到下一段文字或下一张图片的距离；不控制图片与图注之间的距离。1 pt ≈ 0.35 mm，6 pt 约为 2.1 mm。</small></div>`;
@@ -555,9 +558,13 @@ function titlePageTextColor(){
   const color=hexColor(P.bookColor).slice(1),rgb=[0,2,4].map(i=>parseInt(color.slice(i,i+2),16));
   return (rgb[0]*299+rgb[1]*587+rgb[2]*114)/1000>=160?'#20251c':'#FFFFFF';
 }
-function isIllustratedToc(){return String(P.tocStyle||"").startsWith("版式三");}
-function isVerticalToc(){return String(P.tocStyle||"").startsWith("版式四");}
-function isReferenceToc(){ return String(P.tocStyle||"").startsWith("版式二"); }
+function isIllustratedToc(){return String(P.tocStyle||"").includes("年轮枝叶");}
+function isVerticalToc(){return String(P.tocStyle||"").includes("竖排章节");}
+function isReferenceToc(){ return !isIllustratedToc() && !isVerticalToc(); }
+function referenceTocRowPitch(){
+  const scale=(P.pageW+2*printInset())/(484.724*25.4/72);
+  return Math.max(P.tocEntrySize*1.1,Math.max(20*scale,P.tocEntrySize*1.3)*Math.max(1,Math.min(3,Number(P.entrySpacing)||1.2))/1.2);
+}
 function isButterflyChap(){ return String(P.chapterStyle||"").includes("蝴蝶"); }
 function isFootprintChap(){ return String(P.chapterStyle||"").includes("脚印"); }
 function isChap6(){ return String(P.chapterStyle||"").includes("指纹树"); }
@@ -1103,8 +1110,8 @@ function buildCSS(){
 .toc-reference { --ref-scale:${(P.pageW+2*printInset())/(484.724*25.4/72)}; width:100%; padding:0; }
 .toc-reference .toc-title { text-align:right; margin:0 0 calc(42pt * var(--ref-scale)); font-size:${P.tocTitleSize}pt; font-weight:normal; line-height:max(calc(13pt * var(--ref-scale)),${P.tocTitleSize*1.2}pt); break-inside:avoid; break-after:avoid; }
 .toc-reference .toc-english { display:block; font-family:"Times New Roman",serif; font-size:calc(9.13pt * var(--ref-scale)); line-height:max(calc(13pt * var(--ref-scale)),calc(10.956pt * var(--ref-scale))); letter-spacing:0; }
-.toc-reference .toc-section-title { font-family:${fontStack(P.fTitle)}; font-size:${P.chapterTocSize}pt; font-weight:${P.chapterTocBold?"bold":"normal"}; line-height:max(calc(19pt * var(--ref-scale)),${P.chapterTocSize*1.3}pt); margin:calc(20pt * var(--ref-scale)) 0 calc(17pt * var(--ref-scale)); break-after:avoid; break-inside:avoid; }
-.toc-reference .toc-reference-row { display:flex; align-items:baseline; gap:0; padding-right:${Math.max(0,Math.min(20,Number(P.toc2PageShiftLeft ?? 8)))}mm; font-size:${P.tocEntrySize}pt; line-height:max(calc(20pt * var(--ref-scale)),${P.tocEntrySize*1.3}pt); margin:0; break-inside:avoid; }
+.toc-reference .toc-section-title { font-family:${fontStack(P.fTitle)}; font-size:${P.chapterTocSize}pt; font-weight:${P.chapterTocBold?"bold":"normal"}; line-height:max(calc(19pt * var(--ref-scale)),${P.chapterTocSize*1.3}pt); margin:${P.toc1ChapterBefore}pt 0 ${P.toc1ChapterAfter}pt; break-after:avoid; break-inside:avoid; }
+.toc-reference .toc-reference-row { display:flex; align-items:baseline; gap:0; padding-right:${Math.max(0,Math.min(20,Number(P.toc2PageShiftLeft ?? 8)))}mm; font-size:${P.tocEntrySize}pt; line-height:${referenceTocRowPitch()}pt; margin:0; break-inside:avoid; }
 .toc-reference .toc-sequence { flex:0 0 calc(23pt * var(--ref-scale)); font-family:"Times New Roman",serif; font-size:calc(9pt * var(--ref-scale)); font-style:italic; font-weight:bold; color:#555; }
 .toc-reference .toc-article-name { padding-right:${P.tocTitleMetaGap}pt; flex:1; min-width:0; overflow-wrap:anywhere; }
 .toc-reference .toc-meta { flex:0 0 ${100-Math.max(30,Math.min(90,Number(P.tocTitleWidthPercent)||90))}%; text-align:right; overflow-wrap:anywhere; font-family:${fontStack(P.fAuthor)}; font-size:1em; }
@@ -1506,20 +1513,8 @@ function renderBook(){
     tocHtml=`<div class="toc-wrap toc-vertical-wrap${firstEl?"":" break-page"}">${renderVerticalToc(d)}</div>`;
   } else if(isIllustratedToc()){
     tocHtml=`<div class="toc-wrap toc-illustrated-wrap${firstEl?"":" break-page"}">${renderIllustratedToc(d)}</div>`;
-  } else if(isReferenceToc()){
-    tocHtml=`<div class="toc-wrap toc-reference-wrap${firstEl?"":" break-page"}">${renderReferenceToc(d)}</div>`;
   } else {
-  tocHtml = `<div class="toc-wrap${firstEl?"":" break-page"}"><div class="toc">`;
-  tocHtml += `<div class="toc-title">${esc(P.tocTitle)}</div>`;
-  let tci = 0, lastVolume=null;
-  for(const ch of d.chapters){
-    if(ch.volume && ch.volume!==lastVolume) tocHtml+=renderTocEntry(ch.volume.label,null,P.chapterTocSize+2,true,0);
-    lastVolume=ch.volume;
-    if(ch.title != null) tocHtml += renderTocEntry(ch.title, "c"+tci+"_0", P.chapterTocSize, P.chapterTocBold, 0);
-    ch.articles.forEach((a,idx)=>{ tocHtml += renderTocEntry(a.title, "a"+tci+"_"+idx, P.tocEntrySize, false, P.articleIndentPt); });
-    tci++;
-  }
-  tocHtml += renderAfterwordToc(d)+`</div></div>`;
+    tocHtml=`<div class="toc-wrap toc-reference-wrap${firstEl?"":" break-page"}">${renderReferenceToc(d)}</div>`;
   }
   out.push(tocHtml);
   firstEl = false;
@@ -1633,6 +1628,17 @@ async function renderBookPreview(){
   bookContent.innerHTML = renderBook();
   // Preflight only appendix source blocks; run Paged.js exactly once.
   await document.fonts.ready;
+  pagesEl.dataset.tocSpacingRatio='1';
+  pagesEl.dataset.tocSpacingError='';
+  if(isReferenceToc()){
+    try{
+      const fit=await TocPagination.prepare(bookContent.content,P,buildCSS(),document.getElementById('pagedEngine').textContent);
+      pagesEl.dataset.tocSpacingRatio=String(fit?.ratio ?? 1);
+    }catch(error){
+      pagesEl.dataset.tocSpacingError=typeof TocPagination==='undefined'?'目录自动收紧未加载，请重启排版工具':'目录自动收紧未完成，当前使用手动留白';
+      console.warn('目录自动留白试排未完成，使用设定留白',error);
+    }
+  }
   AppendixPagination.prepare(bookContent.content,P);
   pagesEl.innerHTML = "";
   pagesEl.style.setProperty("--zoom", "1");
@@ -1751,6 +1757,9 @@ function postProcess(){
   });
   const liftedImages=liftPageTopImages();
   document.getElementById("stInfo").textContent = `共 ${pages.length} 页 · 正文从第 ${Math.max(0,bodyStart+1)} 页起`;
+  const tocRatio=Number(pagesEl.dataset.tocSpacingRatio ?? 1);
+  if(tocRatio<1)document.getElementById('stInfo').textContent+=` · 目录留白自动收紧至 ${Math.round(tocRatio*100)}%`;
+  if(pagesEl.dataset.tocSpacingError)document.getElementById('stInfo').textContent+=' · '+pagesEl.dataset.tocSpacingError;
   const imageOnlyCount=liftImageOnlyPages();
   document.getElementById("stPage").textContent = `正文 ${Object.keys(titlePage).length} 项已标页 · 纯图片页 ${imageOnlyCount} 页上移 ${Number(P.imgOnlyPageLiftLines)||0} 行`;
   updateSpineEstimate();
@@ -2166,6 +2175,7 @@ applyZoom();
 <script src="project-format.js" data-pagedjs-ignore></script>
 <script src="project-settings.js" data-pagedjs-ignore></script>
 <script src="appendix-pagination.js" data-pagedjs-ignore></script>
+<script src="toc-pagination.js" data-pagedjs-ignore></script>
 </body>
 </html>
 

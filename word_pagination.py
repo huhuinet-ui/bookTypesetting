@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import shutil
+from word_toc_spacing import SCRIPT as TOC_SPACING_SCRIPT
 
 
 SCRIPT = r'''
@@ -65,6 +66,7 @@ function Restore-ParagraphSpacing($entries) {
         }
     }
 }
+# TOC spacing helpers
 try {
     # Use WPS when installed, matching the app commonly used to print the DOCX.
     $engines = @('kwps.Application', 'Word.Application')
@@ -166,6 +168,9 @@ try {
             $document.Repaginate()
         }
     }
+    $stage = '优化目录章节留白'
+    $tocSpacingRatio = Optimize-TocSpacing $document
+    if ($tocSpacingRatio -lt 1) { $changed = $true }
     if ($changed) { $document.Save() }
     $pages = @{}
     $physical = @{}
@@ -181,7 +186,7 @@ try {
     }
     $total = [int]$document.ComputeStatistics(2)
     if ($config.pdf) { $document.SaveAs([ref]$config.pdf, [ref]17) }
-    @{pages=$pages;physical=$physical;total=$total;engine=$selected;changed=$changed;spacingRollbacks=$spacingRollbacks} |
+    @{pages=$pages;physical=$physical;total=$total;engine=$selected;changed=$changed;spacingRollbacks=$spacingRollbacks;tocSpacingRatio=$tocSpacingRatio} |
         ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $config.result -Encoding UTF8
 } catch {
     # Write structured UTF-8 instead of relying on the console's code page.
@@ -195,6 +200,8 @@ try {
     if ($null -ne $app) { $app.Quit() | Out-Null }
 }
 '''
+
+SCRIPT = SCRIPT.replace('# TOC spacing helpers', TOC_SPACING_SCRIPT)
 
 
 class OfficeAutomationError(RuntimeError):
