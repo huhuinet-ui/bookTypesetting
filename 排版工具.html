@@ -351,6 +351,7 @@ const GROUPS = [
    {k:"imgLineGap",l:"简洁版式·图与图注空隙",t:"num",d:6,u:"pt",s:0.5,min:0,max:60},
  ]},
  { title:"诗歌排版", items:[
+   {k:"poemStyle",l:"诗歌版式",t:"select",d:"版式一：居中诗句",opts:["版式一：居中诗句","版式二：左对齐·20磅·四行一节"]},
    {k:"poemTitleSize",l:"诗题字号",t:"num",d:12,u:"pt",s:0.5,min:6,max:30},
    {k:"poemTopLines",l:"每首诗上方空行",t:"num",d:4,u:"行",s:1,min:0,max:20},
    {k:"poemTitleAfter",l:"诗题后空隙",t:"num",d:12,u:"pt",s:0.5,min:0,max:40},
@@ -502,6 +503,7 @@ function buildForm(){
       }
     }
     if(g.title==="书籍主色调") html+=`<div class="field wide theme-history"><label>最近使用的主题色</label><div id="themeHistoryColors" class="theme-history-colors" role="group" aria-label="历史主题色"></div><small id="themeHistoryNote"></small></div>`;
+    if(g.title==="诗歌排版") html+=`<div class="field wide"><small>书稿文章内用“诗歌：”启用。版式二的诗句固定左对齐、20磅行距，每四行留20磅空白；忽略原文诗句之间的空行，统一每四行分节。诗句行距及诗节间空隙设置仅用于版式一。</small></div>`;
     if(g.title==="章节页（篇章页）") html+=`<div class="field wide"><small>版式二标题颜色自动跟随「书籍主色调」，无需单独设置。版式3–7的章节名称过长时自动缩小至单行，标题字号为上限，预览、PDF与Word同步适配。</small></div>`;
     if(g.title==="目录") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">条目行距倍数适用于版式一、二；版式一默认 1.2 保留参考行距，调小更紧凑、调大更宽松，章节标题间距由「版式1·章节条目上方／下方留白」独立控制，单位为实际 pt，设为 0 可取消额外留白。版式一：提高标题区域占比、减小标题与作者间隔，可减少长标题换行。例如将占比从 66% 调至 75% 或 80%。作者与页码使用剩余宽度；显示序号时，序号也从标题区域占用空间。</small></div>`;
     if(g.title==="字体") html+=`<div class="field wide"><small style="line-height:1.8;color:#718278">用 {{文字}} 标记特殊字体；单独一行 {{ 开始、}} 结束可标记多段正文。字号跟随正文，可与 **加粗／上色** 叠加。</small></div>`;
@@ -678,9 +680,23 @@ function readMarkdownQuote(lines,start){
   }
   return {text:values.join('\n'),next};
 }
+function normalizeAltLines(lines,preserveBlocks=true){
+  let active=false;
+  return lines.map(text=>{
+    if(text==='{{'||text==='}}'){active=preserveBlocks?false:text==='{{';return preserveBlocks?text:'';}
+    if(!text)return text;
+    if(text.startsWith('#')||IMG_RE.test(text)||MD_IMG_RE.test(text)||CAP_RE.test(text)){
+      if(text.startsWith('#'))active=false;
+      return text;
+    }
+    const before=active;
+    for(const token of text.match(/\{\{|\}\}/g)||[])active=token==='{{';
+    return (before?'{{':'')+text+(active?'}}':'');
+  });
+}
 function classify(lines, poem){
   if(poem) return classifyPoem(lines);
-  const ls = normalizeBodyBold(lines.map(cleanLine));
+  const ls = normalizeAltLines(normalizeBodyBold(lines.map(cleanLine)));
   const items = []; const m = ls.length; let k = 0; let altBlock=false;
   let lastBodyLine=-2;
   const appendSignature=value=>items.push(['signature',value.replace(/\\(?=\n|$)/g,'')]);
@@ -729,7 +745,7 @@ function classify(lines, poem){
     if(mdim){ items.push(["img", {path:mdim[2].trim(), caption:mdim[1].trim()||null}]); k++; continue; }
     const bullet=/^-\s+(.+)$/.exec(s);
     if(bullet){items.push(["li",bullet[1]]);k++;continue;}
-    if(altBlock){appendBody("palt",s,k);k++;continue;}
+    if(altBlock){appendBody("palt",s,k);if(s.includes('}}'))altBlock=false;k++;continue;}
     if(s.includes("*")||s.includes("{{")||s.includes("}}")){appendBody("p",s,k);k++;continue;}
     if(/^\d{1,2}$/.test(s)) items.push(["num", s]);
     else appendBody("p",s,k);
@@ -738,7 +754,7 @@ function classify(lines, poem){
   return items;
 }
 function classifyPoem(lines){
-  const ls = lines.map(cleanLine);
+  const ls = normalizeAltLines(lines.map(cleanLine),false);
   const items = []; const m = ls.length; let k = 0;
   while(k < m){
     const s = ls[k];
@@ -1137,7 +1153,7 @@ function buildCSS(){
 .toc-reference .toc-front-entry { font-size:${P.chapterTocSize}pt; margin-bottom:12pt; }
 .poem-title { font-family:${fontStack(P.fTitle)}; font-size:${P.poemTitleSize}pt; text-align:center; margin:0 0 ${P.poemTitleAfter}pt 0; }
 .poem-meta { font-size:${P.poemMetaSize}pt; text-align:center; margin:0 0 ${P.poemMetaAfter}pt 0; }
-.poem-line { font-size:${P.poemLineSize}pt; text-align:center; line-height:${P.poemLine}pt; margin:0; }
+.poem-line { font-size:${P.poemLineSize}pt; text-align:${String(P.poemStyle).startsWith('版式二')?'left':'center'}; line-height:${String(P.poemStyle).startsWith('版式二')?20:P.poemLine}pt; margin:0; }
 .poem-stanza { height:${P.poemStanzaGap}pt; }
 .img-unit { display:flow-root; text-align:center; margin:0; padding:0; break-inside:avoid; line-height:0; }
 .img-frame { position:relative; display:inline-block; vertical-align:top; line-height:normal; }
@@ -1274,8 +1290,15 @@ function renderItems(items){
 }
 function renderPoems(items){
   const out = []; let first = true;
+  const grouped=String(P.poemStyle).startsWith('版式二');let lines=0;
   for(const it of items){
     const kind=it[0], val=it[1];
+    if(grouped && kind==='stanza')continue;
+    const gap=grouped && kind==='poem' && lines===4;
+    if(grouped){
+      if(kind==='poem')lines=gap?1:lines+1;
+      else lines=0;
+    }
     if(kind==="h"){
       if(!first) out.push(`<div class="poem-spacer" style="height:${P.poemTopLines*P.bodyLine}pt"></div>`);
       out.push(`<div class="poem-title${first?"":" break-page"}">${esc(val)}</div>`);
@@ -1283,7 +1306,7 @@ function renderPoems(items){
     } else if(kind==="quote")out.push(`<blockquote class="manuscript-quote">${renderInline(val)}</blockquote>`);
     else if(kind==="h2")out.push(`<div class="subtitle2">${esc(val)}</div>`);
     else if(kind==="meta") out.push(`<div class="poem-meta">${renderInline(val)}</div>`);
-    else if(kind==="poem") out.push(`<div class="poem-line">${renderInline(val)}</div>`);
+    else if(kind==="poem") out.push(`<div class="poem-line"${gap?' style="margin-top:20pt"':''}>${renderInline(val)}</div>`);
     else if(kind==="stanza") out.push(`<div class="poem-stanza"></div>`);
     else if(kind==="img") out.push(renderImage(val.path, val.caption));
   }

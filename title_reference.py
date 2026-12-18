@@ -44,10 +44,10 @@ def add_reference_title_page(book, doc, title, author, size, text):
     def append_images(left,top,width,height):
         from PIL import Image
         for index,(path,caption) in enumerate(images):
-            with Image.open(path) as im:iw,ih=im.size
+            source,iw,ih=book.word_image_details(path)
             available=max(1,H*height/max(1,len(images))-(10 if caption else 0))
             scale=min(W*width/iw,available/ih)
-            rid,_=doc.part.get_or_add_image(path)
+            rid,_=doc.part.get_or_add_image(source)
             x=off+W*left;y=off+H*(top+index*height/max(1,len(images)))
             xml=f'<w:pict xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><v:rect id="title_reference_image_{index}" style="position:absolute;margin-left:{x}pt;margin-top:{y}pt;width:{iw*scale}pt;height:{ih*scale}pt;mso-position-horizontal-relative:page;mso-position-vertical-relative:page" filled="f" stroked="f"><v:imagedata r:id="{rid}"/></v:rect></w:pict>'
             p.add_run()._r.append(parse_xml(xml))

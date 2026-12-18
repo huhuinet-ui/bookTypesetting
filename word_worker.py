@@ -57,6 +57,7 @@ def main():
                 if not isinstance(value, (int, float)) or not minimum <= value <= 1000:
                     raise ValueError("无效参数：" + key)
             setattr(full.book, attr, value)
+    full.book.POEM_STYLE = str(p.get('poemStyle', '版式一：居中诗句'))
     for key, attr in {"fChapterNumber":"F_CHAPTER_NUMBER", "fChapterTitle":"F_CHAPTER_TITLE", "fChapterIntro":"F_CHAPTER_INTRO"}.items():
         if key in p: setattr(full.book, attr, str(p[key]))
     full.book.IMG_LEADER_LENGTH = max(0, min(120, float(p.get("imgLeaderLength", 15))))

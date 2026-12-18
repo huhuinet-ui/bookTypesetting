@@ -17,6 +17,9 @@
         const legacy={'版式一：简洁目录':'版式一：分章序号+作者页码','版式二：分章序号+作者页码':'版式一：分章序号+作者页码','版式三：年轮枝叶+右侧层级目录':'版式二：年轮枝叶+右侧层级目录','版式四：竖排章节+标题页码':'版式三：竖排章节+标题页码'};
         if(Object.hasOwn(legacy,value))value=legacy[value];
       }
+      if(item.k==='poemStyle' && value==='版式二：左对齐·13磅·四行一节'){
+        value='版式二：左对齐·20磅·四行一节';
+      }
       if((item.k==='toc1ChapterBefore'||item.k==='toc1ChapterAfter') && !Object.hasOwn(data.settings,item.k)){
         const number=(key,fallback)=>typeof data.settings[key]==='number' && Number.isFinite(data.settings[key])?data.settings[key]:fallback;
         const scale=(number('pageW',140)+2*(number('bleed',3)+number('printMargin',10)))/(484.724*25.4/72);

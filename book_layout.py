@@ -246,6 +246,7 @@ IMG_LINE_GAP = 6
 
 # ---- 诗歌排版（源文件里用「诗歌：」标记整篇为诗歌）----
 POEM_TITLE_SIZE = 12
+POEM_STYLE = '版式一：居中诗句'
 # 诗题字号（磅）。
 POEM_TOP_LINES = 4
 # 每首诗（从第二首起）从页顶往下空几行。
@@ -851,6 +852,16 @@ def _word_image_source(path):
                                '。请将该图片另存为 PNG 或 JPEG 后重新导入。详情：' + str(error)) from None
 
 
+def word_image_details(path):
+    """Use the same compatible source for sizing and inserting front-page images."""
+    from docx.image.image import Image as WordImage
+    source = word_image_source(path)
+    image = WordImage.from_file(source)
+    if hasattr(source, 'seek'):
+        source.seek(0)
+    return source, image.px_width, image.px_height
+
+
 def add_image(doc, path, caption=None, max_width_cm=None, page_break=False):
     """插图：图片居中；图片底下可衬色块（IMG_BLOCK_*）；图注可加折线引线（IMG_LINE_*）。"""
     if max_width_cm is None:
@@ -994,13 +1005,37 @@ def add_manuscript_table(doc, data):
     return add_word_table(doc, data, sys.modules[__name__])
 
 
+def normalize_alt_lines(lines, preserve_blocks=True):
+    """Balance inline font markers per source line while carrying their state."""
+    active = False
+    result = []
+    for text in lines:
+        if text in (ALT_OPEN, ALT_CLOSE):
+            active = text == ALT_OPEN if not preserve_blocks else False
+            result.append(text if preserve_blocks else '')
+            continue
+        if not text:
+            result.append(text)
+            continue
+        if text.startswith('#') or IMG_RE.match(text) or MD_IMG_RE.match(text) or CAP_RE.match(text):
+            if text.startswith('#'):
+                active = False
+            result.append(text)
+            continue
+        before = active
+        for token in re.findall(r'\{\{|\}\}', text):
+            active = token == ALT_OPEN
+        result.append((ALT_OPEN if before else '') + text + (ALT_CLOSE if active else ''))
+    return result
+
+
 def classify(lines, base_dir=None, poem=False):
     """把一篇文章的正文行分类成 items 列表：
     ('p', text) 正文段（可含 {{特殊字体}} 行内标记）  ('palt', text) 整段特殊字体（{{ }} 块内）  ('h', text) 小标题  ('num', text) 序号  ('img', (path, caption)) 插图
     poem=True 时改用诗歌规则：('h' 诗题) ('meta' 副题/日期) ('poem' 诗句) ('stanza' 诗节分隔)"""
     if poem:
         return _classify_poem(lines, base_dir)
-    ls = normalize_body_bold([clean_line(s) for s in lines])
+    ls = normalize_alt_lines(normalize_body_bold([clean_line(s) for s in lines]))
     items, m, k = [], len(ls), 0
     in_alt = False   # 是否处在「连续多段特殊字体」块内（由单独成行的 {{ / }} 开关）
     last_body_line = -2
@@ -1095,6 +1130,8 @@ def classify(lines, base_dir=None, poem=False):
             continue
         if in_alt:                       # 处在块内：整段用特殊字体（保留段内可能出现的 {{}} 也无妨）
             append_body("palt", s, k)
+            if ALT_CLOSE in s:
+                in_alt = False
             k += 1
             continue
         if "*" in s or (ALT_OPEN in s) or (ALT_CLOSE in s):
@@ -1112,7 +1149,7 @@ def classify(lines, base_dir=None, poem=False):
 def _classify_poem(lines, base_dir=None):
     """诗歌分类：##### → 诗题(h)；「——xxx」副题、「xxxx年xx月」日期 → (meta)；
     普通行 → 诗句(poem)；空行 → 诗节分隔(stanza)。"""
-    ls = [clean_line(s) for s in lines]
+    ls = normalize_alt_lines([clean_line(s) for s in lines], preserve_blocks=False)
     items, m, k = [], len(ls), 0
     while k < m:
         s = ls[k]
@@ -1587,7 +1624,7 @@ def build_article(doc, art, first, recto=True, anchor=None):
             set_para(p, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
             if art.get('appendix_article'):
                 protect_appendix_paragraph(p, text)
-            add_body_para(p, text, cn=F_BODY_ALT)
+            add_body_para(p, text, alt_open=True)
             body_prose.append(p)
         else:  # num
             set_para(p, LEFT, 0, BODY_AFTER, BODY_LINE)
@@ -1610,7 +1647,12 @@ def _render_poems(doc, items):
     """渲染诗歌：每个诗题(h)从第二首起另起一页；诗句居中、行距放宽；空行=诗节留白。"""
     first_poem = True
     stanza = False
+    grouped = POEM_STYLE.startswith('版式二')
+    line_count = 0
     for kind, text in items:
+        if grouped and kind not in ('poem', 'stanza'):
+            line_count = 0
+            stanza = False
         if kind == 'quote':
             add_quote_para(doc.add_paragraph(), text)
             stanza = False
@@ -1638,13 +1680,21 @@ def _render_poems(doc, items):
             stanza = False
         elif kind == "poem":
             p = doc.add_paragraph()
-            set_para(p, CENTER, 0, 0, POEM_LINE)
-            if stanza:
-                p.paragraph_format.space_before = Pt(POEM_STANZA_GAP)
+            set_para(p, LEFT if grouped else CENTER, 0, 0, 20 if grouped else POEM_LINE)
+            if grouped:
+                p.paragraph_format.first_line_indent = Pt(0)
+                snap = OxmlElement('w:snapToGrid')
+                snap.set(qn('w:val'), '0')
+                p._p.get_or_add_pPr().append(snap)
+            if stanza or (grouped and line_count == 4):
+                p.paragraph_format.space_before = Pt(20 if grouped else POEM_STANZA_GAP)
+                line_count = 0
+            line_count += 1
             add_body_para(p, text, cn=F_BODY, size=POEM_LINE_SIZE)
             stanza = False
         elif kind == "stanza":
-            stanza = True
+            if not grouped:
+                stanza = True
         elif kind == "img":
             path, caption = text
             add_image(doc, path, caption)
@@ -1750,12 +1800,11 @@ def add_chapter_page(doc, title, intro=None, anchor=None):
         caption_height=sum(math.ceil(len(caption)*CAPTION_SIZE/max(1,width*72/25.4))*CAPTION_SIZE*1.4*25.4/72 for _,caption in images if caption)
         available=max(5,PAGE_H-M_TOP-M_BOT-caption_height-(top_lines*BODY_LINE+CHAPTER_SIZE*1.3+20+(BODY_LINE+28+lines*INTRO_SIZE*1.8 if intro else 0))*25.4/72-len(images)*6)
         for path,caption in images:
-            with Image.open(path) as image:
-                iw,ih=image.size
+            source,iw,ih=word_image_details(path)
             scale=min(width/iw,available/len(images)/ih)
             ip=doc.add_paragraph()
             set_para(ip,CENTER,6*72/25.4,0,1.0)
-            ip.add_run().add_picture(path,width=Mm(iw*scale),height=Mm(ih*scale))
+            ip.add_run().add_picture(source,width=Mm(iw*scale),height=Mm(ih*scale))
             if caption:
                 ip.paragraph_format.keep_with_next=True
                 cp=doc.add_paragraph();set_para(cp,CENTER,0,0,CAPTION_SIZE*1.4)
@@ -1811,10 +1860,10 @@ def add_title_page(doc, title, author="", size=24, text="", background_follows_t
                 for run in p.runs:run.font.color.rgb=color
                 continue
             path,caption=value
-            with Image.open(path) as image:iw,ih=image.size
+            source,iw,ih=word_image_details(path)
             scale=min(width/iw,available/len(title_images)/ih)
             p=doc.add_paragraph();set_para(p,CENTER,12,0,1.0)
-            p.add_run().add_picture(path,width=Mm(iw*scale),height=Mm(ih*scale))
+            p.add_run().add_picture(source,width=Mm(iw*scale),height=Mm(ih*scale))
             if caption:
                 p.paragraph_format.keep_with_next=True
                 cp=doc.add_paragraph();set_para(cp,CENTER,0,0,CAPTION_SIZE*1.4)
@@ -1868,7 +1917,7 @@ def add_front_page(doc, title, text, anchor=None):
             R(bp, value, cn=F_BODY, size=BODY_SIZE)
         else:
             set_para(bp, JUSTIFY, 0, BODY_AFTER, BODY_LINE, indent_chars=BODY_INDENT)
-            add_body_para(bp, value, cn=F_BODY_ALT if kind=='palt' else F_BODY, size=BODY_SIZE)
+            add_body_para(bp, value, size=BODY_SIZE, alt_open=kind=='palt')
 
 
 
